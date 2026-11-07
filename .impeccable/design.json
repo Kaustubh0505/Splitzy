@@ -1,0 +1,336 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-07T16:45:12.009716+00:00",
+  "title": "Design System: Splitzy",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Ledger Teal",
+        "canonical": "#176551",
+        "tonalRamp": [
+          "oklch(15% 0.0804 171.37)",
+          "oklch(26% 0.0804 171.37)",
+          "oklch(38% 0.0804 171.37)",
+          "oklch(49% 0.0804 171.37)",
+          "oklch(61% 0.0804 171.37)",
+          "oklch(72% 0.0804 171.37)",
+          "oklch(84% 0.0804 171.37)",
+          "oklch(95% 0.0804 171.37)"
+        ]
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "Deep Teal",
+        "canonical": "#104e3d",
+        "tonalRamp": [
+          "oklch(15% 0.0679 170.09)",
+          "oklch(26% 0.0679 170.09)",
+          "oklch(38% 0.0679 170.09)",
+          "oklch(49% 0.0679 170.09)",
+          "oklch(61% 0.0679 170.09)",
+          "oklch(72% 0.0679 170.09)",
+          "oklch(84% 0.0679 170.09)",
+          "oklch(95% 0.0679 170.09)"
+        ]
+      },
+      "soft": {
+        "role": "primary",
+        "displayName": "Soft Sage",
+        "canonical": "#e5ece3",
+        "tonalRamp": [
+          "oklch(15% 0.0141 138.71)",
+          "oklch(26% 0.0141 138.71)",
+          "oklch(38% 0.0141 138.71)",
+          "oklch(49% 0.0141 138.71)",
+          "oklch(61% 0.0141 138.71)",
+          "oklch(72% 0.0141 138.71)",
+          "oklch(84% 0.0141 138.71)",
+          "oklch(95% 0.0141 138.71)"
+        ]
+      },
+      "background": {
+        "role": "neutral",
+        "displayName": "Warm Ground",
+        "canonical": "#f6f5f1",
+        "tonalRamp": [
+          "oklch(15% 0.0054 95.10)",
+          "oklch(26% 0.0054 95.10)",
+          "oklch(38% 0.0054 95.10)",
+          "oklch(49% 0.0054 95.10)",
+          "oklch(61% 0.0054 95.10)",
+          "oklch(72% 0.0054 95.10)",
+          "oklch(84% 0.0054 95.10)",
+          "oklch(95% 0.0054 95.10)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Paper Surface",
+        "canonical": "#fdfcf9",
+        "tonalRamp": [
+          "oklch(15% 0.0041 91.45)",
+          "oklch(26% 0.0041 91.45)",
+          "oklch(38% 0.0041 91.45)",
+          "oklch(49% 0.0041 91.45)",
+          "oklch(61% 0.0041 91.45)",
+          "oklch(72% 0.0041 91.45)",
+          "oklch(84% 0.0041 91.45)",
+          "oklch(95% 0.0041 91.45)"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Green Charcoal",
+        "canonical": "#20332f",
+        "tonalRamp": [
+          "oklch(15% 0.0258 179.86)",
+          "oklch(26% 0.0258 179.86)",
+          "oklch(38% 0.0258 179.86)",
+          "oklch(49% 0.0258 179.86)",
+          "oklch(61% 0.0258 179.86)",
+          "oklch(72% 0.0258 179.86)",
+          "oklch(84% 0.0258 179.86)",
+          "oklch(95% 0.0258 179.86)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Quiet Olive Grey",
+        "canonical": "#65716a",
+        "tonalRamp": [
+          "oklch(15% 0.0180 160.20)",
+          "oklch(26% 0.0180 160.20)",
+          "oklch(38% 0.0180 160.20)",
+          "oklch(49% 0.0180 160.20)",
+          "oklch(61% 0.0180 160.20)",
+          "oklch(72% 0.0180 160.20)",
+          "oklch(84% 0.0180 160.20)",
+          "oklch(95% 0.0180 160.20)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Paper Edge",
+        "canonical": "#dce0d8",
+        "tonalRamp": [
+          "oklch(15% 0.0116 128.60)",
+          "oklch(26% 0.0116 128.60)",
+          "oklch(38% 0.0116 128.60)",
+          "oklch(49% 0.0116 128.60)",
+          "oklch(61% 0.0116 128.60)",
+          "oklch(72% 0.0116 128.60)",
+          "oklch(84% 0.0116 128.60)",
+          "oklch(95% 0.0116 128.60)"
+        ]
+      },
+      "danger": {
+        "role": "semantic",
+        "displayName": "Brick Red",
+        "canonical": "#9f4038",
+        "tonalRamp": [
+          "oklch(15% 0.1283 27.47)",
+          "oklch(26% 0.1283 27.47)",
+          "oklch(38% 0.1283 27.47)",
+          "oklch(49% 0.1283 27.47)",
+          "oklch(61% 0.1283 27.47)",
+          "oklch(72% 0.1283 27.47)",
+          "oklch(84% 0.1283 27.47)",
+          "oklch(95% 0.1283 27.47)"
+        ]
+      },
+      "focus": {
+        "role": "primary",
+        "displayName": "Focus Green",
+        "canonical": "#237a63",
+        "tonalRamp": [
+          "oklch(15% 0.0892 171.41)",
+          "oklch(26% 0.0892 171.41)",
+          "oklch(38% 0.0892 171.41)",
+          "oklch(49% 0.0892 171.41)",
+          "oklch(61% 0.0892 171.41)",
+          "oklch(72% 0.0892 171.41)",
+          "oklch(84% 0.0892 171.41)",
+          "oklch(95% 0.0892 171.41)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Group page titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Panel headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default reading text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Form field labels."
+      }
+    },
+    "shadows": [
+      {
+        "name": "dialog",
+        "value": "0 22px 90px #0c241b2b",
+        "purpose": "Floating modal layer."
+      },
+      {
+        "name": "notification",
+        "value": "0 9px 30px #20332f20",
+        "purpose": "Floating toast."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Button and modal state easing."
+      },
+      {
+        "name": "state-duration",
+        "value": "160ms",
+        "purpose": "Button and navigation state changes."
+      },
+      {
+        "name": "entry-duration",
+        "value": "180ms",
+        "purpose": "Dialog entry and mobile drawer."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation: none; transition: none; scroll-behavior: auto",
+        "purpose": "Remove motion when requested; keep loading status visible."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "wide",
+        "value": "1600px"
+      },
+      {
+        "name": "compact-desktop",
+        "value": "1250px"
+      },
+      {
+        "name": "single-ledger-column",
+        "value": "1100px"
+      },
+      {
+        "name": "mobile",
+        "value": "760px"
+      },
+      {
+        "name": "narrow",
+        "value": "360px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Implemented button primary variant.",
+      "html": "<button class=\"ds-button-primary\">Add expense</button>",
+      "css": ".ds-button-primary{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:42px;padding:10px 17px;border-radius:8px;font:650 13px/1.4 \"Manrope Variable\",sans-serif;border:1px solid transparent;cursor:pointer;transition:background-color 160ms cubic-bezier(.16,1,.3,1),color 160ms cubic-bezier(.16,1,.3,1);background:var(--primary,#176551);color:#fff;}.ds-button-primary:hover:not(:disabled){background:var(--primary-hover,#104e3d);}.ds-button-primary:focus-visible{outline:2px solid var(--focus,#237a63);outline-offset:4px}.ds-button-primary:disabled{opacity:.48;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-button-primary{transition:none}}"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Implemented button outline variant.",
+      "html": "<button class=\"ds-button-outline\">Invite friends</button>",
+      "css": ".ds-button-outline{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:42px;padding:10px 17px;border-radius:8px;font:650 13px/1.4 \"Manrope Variable\",sans-serif;border:1px solid transparent;cursor:pointer;transition:background-color 160ms cubic-bezier(.16,1,.3,1),color 160ms cubic-bezier(.16,1,.3,1);background:transparent;color:var(--primary,#176551);border-color:#a8b8ac;}.ds-button-outline:hover:not(:disabled){background:var(--soft,#e5ece3);border-color:var(--primary,#176551);}.ds-button-outline:focus-visible{outline:2px solid var(--focus,#237a63);outline-offset:4px}.ds-button-outline:disabled{opacity:.48;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-button-outline{transition:none}}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Implemented button ghost variant.",
+      "html": "<button class=\"ds-button-ghost\">Cancel</button>",
+      "css": ".ds-button-ghost{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:42px;padding:10px 17px;border-radius:8px;font:650 13px/1.4 \"Manrope Variable\",sans-serif;border:1px solid transparent;cursor:pointer;transition:background-color 160ms cubic-bezier(.16,1,.3,1),color 160ms cubic-bezier(.16,1,.3,1);background:transparent;color:var(--muted,#65716a);}.ds-button-ghost:hover:not(:disabled){background:var(--soft,#e5ece3);color:var(--foreground,#20332f);}.ds-button-ghost:focus-visible{outline:2px solid var(--focus,#237a63);outline-offset:4px}.ds-button-ghost:disabled{opacity:.48;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-button-ghost{transition:none}}"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Implemented button danger variant.",
+      "html": "<button class=\"ds-button-danger\">Reverse expense</button>",
+      "css": ".ds-button-danger{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:42px;padding:10px 17px;border-radius:8px;font:650 13px/1.4 \"Manrope Variable\",sans-serif;border:1px solid transparent;cursor:pointer;transition:background-color 160ms cubic-bezier(.16,1,.3,1),color 160ms cubic-bezier(.16,1,.3,1);background:var(--danger,#9f4038);color:#fff;}.ds-button-danger:focus-visible{outline:2px solid var(--focus,#237a63);outline-offset:4px}.ds-button-danger:disabled{opacity:.48;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-button-danger{transition:none}}"
+    },
+    {
+      "name": "Labeled Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Full-width form field with visible label and focus.",
+      "html": "<label class=\"ds-label\">Group name<input class=\"ds-input\" placeholder=\"e.g. A weekend in Goa\"></label>",
+      "css": ".ds-label{display:flex;flex-direction:column;gap:7px;font:600 12px \"Manrope Variable\",sans-serif;color:var(--foreground,#20332f)}.ds-input{display:block;width:100%;min-height:43px;padding:10px 12px;border:1px solid #cbd3c8;border-radius:7px;background:var(--surface,#fdfcf9);color:var(--foreground,#20332f);font:400 13px \"Manrope Variable\",sans-serif}.ds-input::placeholder{color:#737d73}.ds-input:hover{border-color:#a4b4a3}.ds-input:focus{border-color:var(--primary,#176551)}.ds-input:focus-visible{outline:2px solid var(--focus,#237a63);outline-offset:4px}"
+    },
+    {
+      "name": "Selected Navigation",
+      "kind": "nav",
+      "refersTo": "navigation-active",
+      "description": "Sidebar current location.",
+      "html": "<nav><a href=\"#\" aria-current=\"page\" class=\"ds-nav\">Your groups</a></nav>",
+      "css": ".ds-nav{display:flex;align-items:center;gap:15px;padding:13px 15px;border-radius:9px;background:var(--soft,#e5ece3);color:#174b3b;text-decoration:none;font:600 14px \"Manrope Variable\",sans-serif;transition:background-color 160ms}.ds-nav:hover{background:#edf0e9}.ds-nav:focus-visible{outline:2px solid var(--focus,#237a63);outline-offset:4px}@media(prefers-reduced-motion:reduce){.ds-nav{transition:none}}"
+    },
+    {
+      "name": "Demo Data Badge",
+      "kind": "chip",
+      "refersTo": "demo-badge",
+      "description": "Informational synthetic-record label; noninteractive.",
+      "html": "<span class=\"ds-badge\">Demo data</span>",
+      "css": ".ds-badge{display:inline-block;background:var(--soft,#e5ece3);color:#4f6454;padding:3px 7px;border-radius:4px;white-space:nowrap;font:650 10px \"Manrope Variable\",sans-serif;letter-spacing:.025em}"
+    },
+    {
+      "name": "Ledger Container",
+      "kind": "card",
+      "refersTo": "ledger-panel",
+      "description": "Bordered resting panel with representative toolbar padding.",
+      "html": "<section class=\"ds-panel\"><div class=\"ds-toolbar\"><h2>Expenses</h2></div></section>",
+      "css": ".ds-panel{min-width:0;overflow:hidden;background:var(--surface,#fdfcf9);border:1px solid var(--border,#dce0d8);border-radius:12px;color:var(--foreground,#20332f)}.ds-toolbar{padding:23px 20px 18px}.ds-toolbar h2{margin:0;font:750 20px/1.2 \"Manrope Variable\",sans-serif;letter-spacing:-.035em}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Shared Ledger",
+    "overview": "A friendly shared ledger for friends reviewing costs in daylight. Warm paper surfaces, dark green charcoal text and restrained teal actions make amounts and ownership easy to scan. Manrope supplies a single, quiet voice across the ledger, authentication and forms.\n\nThe implemented world is flat at rest: tonal separation and fine borders carry structure, while shadows belong to floating dialogs and notifications. Compact records sit inside generous page margins; numeric alignment gives financial information its hierarchy. This names the existing pinned direction rather than claiming a separately approved new identity.",
+    "keyCharacteristics": [
+      "Warm paper ground and restrained teal actions.",
+      "Compact, aligned records with tabular financial figures.",
+      "Soft rectangular controls, bordered panels and visible focus."
+    ],
+    "rules": [
+      {
+        "name": "The Quiet Ground Rule",
+        "body": "Use the warm ground and near-paper surface to separate regions before adding decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Aligned Amounts Rule",
+        "body": "Use tabular numerals for financial totals and right-align ledger amounts.",
+        "section": "typography"
+      },
+      {
+        "name": "The Floating Layer Rule",
+        "body": "Reserve shadows for dialogs and notifications; ordinary panels use borders and tonal separation.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do align financial figures with tabular numerals.",
+      "Do retain visible keyboard focus and labeled form fields.",
+      "Do use tonal surfaces and borders for ordinary panel separation.",
+      "Do disable animations and transitions when reduced motion is requested."
+    ],
+    "donts": [
+      "Don't use floating-dialog shadows on ordinary ledger panels.",
+      "Don't replace the pinned warm-neutral, teal ledger identity on a new surface.",
+      "Don't treat illustrative financial data as real application state."
+    ]
+  }
+}
