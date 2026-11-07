@@ -1,0 +1,119 @@
+import mongoose, { Schema } from "mongoose";
+const options = { timestamps: true, versionKey: false } as const;
+const str = { type: String, required: true };
+const model = (
+  name: string,
+  definition: Record<string, any>,
+  indexes: {
+    fields: Record<string, 1 | -1>;
+    options?: Record<string, any>;
+  }[] = [],
+) => {
+  const schema = new Schema(definition, options);
+  for (const i of indexes) schema.index(i.fields, i.options);
+  return mongoose.models[name] ?? mongoose.model(name, schema);
+};
+export const UserModel = model("User", {
+  name: str,
+  email: { ...str, unique: true },
+  passwordHash: { type: String, required: true, select: false },
+  timezone: { type: String, default: "Asia/Kolkata" },
+});
+export const GroupModel = model("Group", {
+  name: str,
+  description: String,
+  kind: String,
+  ownerId: str,
+  members: [String],
+  archived: { type: Boolean, default: false },
+  version: { type: Number, default: 1 },
+  demo: { type: Boolean, default: false },
+});
+export const ExpenseModel = model(
+  "Expense",
+  {
+    groupId: str,
+    description: str,
+    amount: Number,
+    currency: String,
+    paidBy: str,
+    date: String,
+    category: String,
+    parts: [Schema.Types.Mixed],
+    allocations: [Schema.Types.Mixed],
+    createdBy: str,
+    version: { type: Number, default: 1 },
+    reversed: { type: Boolean, default: false },
+  },
+  [{ fields: { groupId: 1, date: -1 } }],
+);
+export const SettlementModel = model("Settlement", {
+  groupId: str,
+  from: str,
+  to: str,
+  amount: Number,
+  date: String,
+  note: String,
+  createdBy: str,
+  version: { type: Number, default: 1 },
+  reversed: { type: Boolean, default: false },
+});
+export const AuditModel = model(
+  "Audit",
+  {
+    groupId: str,
+    actorId: str,
+    action: str,
+    entityId: str,
+    before: Schema.Types.Mixed,
+    after: Schema.Types.Mixed,
+  },
+  [{ fields: { groupId: 1, createdAt: -1 } }],
+);
+export const OperationModel = model(
+  "Operation",
+  { actorId: str, key: str, hash: str, result: Schema.Types.Mixed },
+  [{ fields: { actorId: 1, key: 1 }, options: { unique: true } }],
+);
+export const InviteModel = model("Invite", {
+  groupId: str,
+  tokenHash: { ...str, unique: true },
+  expiresAt: Date,
+  revoked: { type: Boolean, default: false },
+  usedBy: String,
+});
+export const SessionModel = model(
+  "Session",
+  {
+    userId: str,
+    tokenHash: { ...str, unique: true },
+    expiresAt: Date,
+    revoked: { type: Boolean, default: false },
+    family: str,
+  },
+  [{ fields: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } }],
+);
+export const models = [
+  UserModel,
+  GroupModel,
+  ExpenseModel,
+  SettlementModel,
+  AuditModel,
+  OperationModel,
+  InviteModel,
+  SessionModel,
+];
+export function plain(doc: any): any {
+  if (!doc) return doc;
+  const obj = doc.toObject ? doc.toObject() : doc;
+  return JSON.parse(
+    JSON.stringify({
+      ...obj,
+      id: String(obj._id),
+      _id: undefined,
+      passwordHash: undefined,
+      tokenHash: undefined,
+      __v: undefined,
+    }),
+  );
+}
