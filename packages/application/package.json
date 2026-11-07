@@ -1,0 +1,12 @@
+{
+  "name": "@splitzy/application",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@splitzy/contracts": "workspace:*",
+    "@splitzy/expense-core": "workspace:*",
+    "mongoose": "^8.19.3"
+  }
+}
