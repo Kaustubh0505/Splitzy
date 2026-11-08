@@ -2429,3 +2429,152 @@ label {
   align-items: center;
   gap: 9px;
 }
+
+.assistant-panel {
+  min-width: 0;
+}
+.assistant-messages {
+  max-height: 280px;
+  overflow: auto;
+  display: grid;
+  gap: 12px;
+}
+.assistant-message {
+  padding: 14px;
+  background: var(--surface, #f2f3ed);
+  border-radius: 10px;
+}
+.assistant-message.user {
+  border-left: 3px solid #176952;
+}
+.assistant-message p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 6px 0 0;
+}
+.assistant-empty {
+  padding: 18px 0;
+}
+.assistant-review {
+  padding: 18px;
+  border: 1px solid #176952;
+  border-radius: 12px;
+}
+.assistant-review h3 {
+  margin: 12px 0;
+}
+.assistant-review ul {
+  padding: 0;
+  list-style: none;
+}
+.assistant-review li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 0;
+  border-bottom: 1px solid #d8dfd5;
+}
+.assistant-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.assistant-panel textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 80px;
+}
+
+.assistant-launcher {
+  position: fixed;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  color: white;
+  box-shadow: 0 4px 18px #20332f30;
+  z-index: 40;
+  cursor: pointer;
+  transition:
+    transform 140ms ease,
+    background-color 140ms ease;
+}
+.assistant-launcher[hidden] {
+  display: none;
+}
+.assistant-launcher .brand-symbol {
+  color: white;
+  margin: 0;
+}
+.assistant-launcher .brand-symbol svg:last-child {
+  background: var(--primary);
+}
+.assistant-launcher:hover {
+  background: var(--primary-hover);
+  transform: translateY(-2px);
+}
+.assistant-launcher:hover .brand-symbol svg:last-child {
+  background: var(--primary-hover);
+}
+.assistant-launcher:active {
+  transform: scale(0.96);
+}
+.assistant-launcher:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 4px;
+}
+.assistant-tooltip {
+  position: absolute;
+  right: 68px;
+  white-space: nowrap;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--foreground);
+  color: white;
+  font-size: 12px;
+  opacity: 0;
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .assistant-launcher:hover .assistant-tooltip {
+    opacity: 1;
+  }
+}
+.assistant-launcher:focus-visible .assistant-tooltip {
+  opacity: 1;
+}
+.toast.toast-above-assistant {
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+@media (max-width: 760px) {
+  .assistant-launcher {
+    right: max(16px, env(safe-area-inset-right));
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+  .toast.toast-above-assistant {
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .assistant-launcher {
+    transition: none;
+  }
+  .assistant-launcher:hover,
+  .assistant-launcher:active {
+    transform: none;
+  }
+}
+.app-shell:has(.assistant-launcher) .main-content {
+  padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+}
+@media (hover: none) {
+  .assistant-launcher:focus-visible .assistant-tooltip {
+    opacity: 0;
+  }
+}
