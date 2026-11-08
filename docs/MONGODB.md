@@ -39,6 +39,10 @@ First normal startup refuses a database that contains records without Splitzy's 
 
 `pnpm test` uses disposable local databases, never your configured Atlas database. Browser tests use the explicitly started local demo. They must not be pointed at a real user's Atlas application.
 
+## Browser address and request origins
+
+In development, `localhost`, `127.0.0.1` and `[::1]` are accepted as aliases only when APP_ORIGIN itself uses a loopback host, and only with the same scheme and port. You can therefore open either http://localhost:3100 or http://127.0.0.1:3100 with the default configuration. Other hosts and ports remain blocked. In production, only the exact normalized APP_ORIGIN is accepted; set it to the frontend's HTTPS origin without a path. The origin guard remains active for registration, login and other writes.
+
 ## Operations and troubleshooting
 
 - Missing URI or placeholders: complete MONGODB_URI in the root `.env`; normal startup has no implicit local fallback.

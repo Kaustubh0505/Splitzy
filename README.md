@@ -28,11 +28,11 @@ pnpm db:check
 
 Normal startup requires explicit database configuration. It refuses an existing nonempty database that has not been initialized by Splitzy, and never seeds Atlas. The original local demo is preserved independently. Transactions require Atlas or a local replica set; standalone mongod is insufficient. For local Docker instead, use `docker compose up -d --wait` and set MONGODB_URI to `mongodb://127.0.0.1:27017/splitzy?replicaSet=rs0`.
 
-`pnpm dev` and `pnpm build` load the root `.env`; caller-provided environment variables take precedence. The frontend forwards `/api` to API_URL so credentials remain server-side and authentication uses same-origin HttpOnly cookies. The public configuration endpoint returns only a demo-mode boolean.
+`pnpm dev` and `pnpm build` load the root `.env`; caller-provided environment variables take precedence. The frontend forwards `/api` to API_URL so credentials remain server-side and authentication uses same-origin HttpOnly cookies. The public configuration endpoint returns only demo-mode and Google-authentication availability flags. See [Google sign-in setup](docs/GOOGLE_AUTH.md) to configure optional Google credentials.
 
 ## What works
 
-- Registration, sign-in, rotated refresh sessions, logout and session revocation.
+- Registration, password and Google sign-in, explicit password-confirmed Google linking, rotated refresh sessions, logout and session revocation.
 - Group creation, renaming, archiving/restoring, single-use expiring invitations and owner-controlled removal of settled members.
 - Expense creation and versioned editing, equal/exact shares, multiple separately split parts, search and date/category/payer filtering.
 - Deterministic balances, simplified transfer suggestions, sender-recorded manual payments and payment reversal.
@@ -65,22 +65,24 @@ Owners manage membership and group settings. Members can add expenses; only thei
 
 Base path: `/api/v1`. Browser authentication uses HttpOnly `splitzy_access` and `splitzy_refresh` cookies. Nonmatching Origin headers are rejected. Registration and login are rate limited. Passwords are bcrypt hashed; refresh tokens are hashed at rest, rotated, and revoked as a family on replay.
 
-| Method     | Path                                  | Behavior                            |
-| ---------- | ------------------------------------- | ----------------------------------- |
-| GET        | /config                               | Public demo-mode flag only          |
-| POST       | /auth/register, /auth/login           | Establish session                   |
-| POST       | /auth/refresh, /auth/logout           | Rotate or revoke session            |
-| GET        | /auth/me                              | Current user                        |
-| GET, POST  | /groups                               | List or create groups               |
-| GET, PATCH | /groups/:id                           | Ledger detail or versioned settings |
-| POST       | /groups/:id/expenses                  | Create allocated expense            |
-| PATCH      | /groups/:id/expenses/:expenseId       | Versioned edit, reverse or restore  |
-| POST       | /groups/:id/settlements               | Record sender’s payment             |
-| PATCH      | /groups/:id/settlements/:settlementId | Versioned reversal                  |
-| POST       | /groups/:id/invitations               | Generate one-use link               |
-| DELETE     | /groups/:id/invitations/:inviteId     | Revoke link                         |
-| POST       | /invitations/accept                   | Join after authentication           |
-| DELETE     | /groups/:id/members/:userId           | Remove settled member               |
+| Method     | Path                                   | Behavior                                  |
+| ---------- | -------------------------------------- | ----------------------------------------- |
+| GET        | /config                                | Public demo and Google-auth flags         |
+| POST       | /auth/register, /auth/login            | Establish session                         |
+| POST       | /auth/refresh, /auth/logout            | Rotate or revoke session                  |
+| POST       | /auth/google/start, /auth/google/link  | Start Google sign-in or explicit linking  |
+| GET        | /auth/google/callback, /auth/providers | Complete Google flow or inspect providers |
+| GET        | /auth/me                               | Current user                              |
+| GET, POST  | /groups                                | List or create groups                     |
+| GET, PATCH | /groups/:id                            | Ledger detail or versioned settings       |
+| POST       | /groups/:id/expenses                   | Create allocated expense                  |
+| PATCH      | /groups/:id/expenses/:expenseId        | Versioned edit, reverse or restore        |
+| POST       | /groups/:id/settlements                | Record sender’s payment                   |
+| PATCH      | /groups/:id/settlements/:settlementId  | Versioned reversal                        |
+| POST       | /groups/:id/invitations                | Generate one-use link                     |
+| DELETE     | /groups/:id/invitations/:inviteId      | Revoke link                               |
+| POST       | /invitations/accept                    | Join after authentication                 |
+| DELETE     | /groups/:id/members/:userId            | Remove settled member                     |
 
 Errors use `{error:{code,message}}`. Amounts in request/response bodies are paise. PATCH requests carry the current `version`. Expense actions select exactly one of `expense`, `reverse:true`, or `restore:true`.
 
@@ -101,4 +103,4 @@ API tests start a separate disposable MongoDB replica set; they do not touch you
 
 ## Delivery boundaries
 
-This is Milestone 1, locally verified. No site has been published. Password reset, email delivery/verification, OAuth, live collaboration push, API pagination and AI/MCP runtimes are not included. Invitation links are copied and shared manually. Normal startup requires an explicit database URI and a strong JWT secret in every environment; production also requires HTTPS and correct APP_ORIGIN. Deployment hardening and isolated hosted demo sessions remain Milestone 4.
+This is Milestone 1, locally verified. No site has been published. Password reset, email delivery/verification, provider unlinking, live collaboration push, API pagination and AI/MCP runtimes are not included. Invitation links are copied and shared manually. Normal startup requires an explicit database URI and a strong JWT secret in every environment; production also requires HTTPS and correct APP_ORIGIN. Deployment hardening and isolated hosted demo sessions remain Milestone 4.
