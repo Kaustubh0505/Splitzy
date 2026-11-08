@@ -13,12 +13,25 @@ const model = (
   for (const i of indexes) schema.index(i.fields, i.options);
   return mongoose.models[name] ?? mongoose.model(name, schema);
 };
-export const UserModel = model("User", {
-  name: str,
-  email: { ...str, unique: true },
-  passwordHash: { type: String, required: true, select: false },
-  timezone: { type: String, default: "Asia/Kolkata" },
-});
+export const UserModel = model(
+  "User",
+  {
+    name: str,
+    email: { ...str, unique: true },
+    passwordHash: { type: String, select: false },
+    googleSub: { type: String, select: false },
+    timezone: { type: String, default: "Asia/Kolkata" },
+  },
+  [
+    {
+      fields: { googleSub: 1 },
+      options: {
+        unique: true,
+        partialFilterExpression: { googleSub: { $type: "string" } },
+      },
+    },
+  ],
+);
 export const GroupModel = model("Group", {
   name: str,
   description: String,
@@ -90,6 +103,24 @@ export const SessionModel = model(
     expiresAt: Date,
     revoked: { type: Boolean, default: false },
     family: str,
+    authVersion: { type: Number, default: 0 },
+  },
+  [{ fields: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } }],
+);
+export const OAuthAttemptModel = model(
+  "OAuthAttempt",
+  {
+    stateHash: { ...str, unique: true },
+    bindingHash: str,
+    nonceHash: { ...str, select: false },
+    verifier: { ...str, select: false },
+    redirectUri: str,
+    origin: str,
+    returnTo: str,
+    intent: str,
+    actorId: String,
+    sessionFamily: String,
+    expiresAt: Date,
   },
   [{ fields: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } }],
 );
@@ -102,6 +133,7 @@ export const models = [
   OperationModel,
   InviteModel,
   SessionModel,
+  OAuthAttemptModel,
 ];
 export function plain(doc: any): any {
   if (!doc) return doc;
@@ -112,6 +144,7 @@ export function plain(doc: any): any {
       id: String(obj._id),
       _id: undefined,
       passwordHash: undefined,
+      googleSub: undefined,
       tokenHash: undefined,
       __v: undefined,
     }),
