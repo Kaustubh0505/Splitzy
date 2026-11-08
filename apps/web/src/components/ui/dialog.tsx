@@ -30,9 +30,20 @@ export function Dialog({
         <DialogPrimitive.Content
           className={cn("dialog-content", wide && "dialog-wide")}
           onCloseAutoFocus={(e) => {
-            const target = previousFocus.current?.isConnected
-              ? previousFocus.current
-              : document.querySelector<HTMLElement>("[data-dialog-return]");
+            const previous = previousFocus.current;
+            const visible =
+              previous?.isConnected && previous.getClientRects().length;
+            const target = visible
+              ? previous
+              : document
+                    .querySelector<HTMLElement>(
+                      '[aria-label="Open navigation"]',
+                    )
+                    ?.getClientRects().length
+                ? document.querySelector<HTMLElement>(
+                    '[aria-label="Open navigation"]',
+                  )
+                : document.querySelector<HTMLElement>("[data-dialog-return]");
             if (target) {
               e.preventDefault();
               target.focus();

@@ -1,4 +1,5 @@
 "use client";
+import { GoogleSignIn, AccountSettings, googleMessages } from "./google-auth";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -44,7 +45,8 @@ type Modal = {
     | "expense"
     | "expense-detail"
     | "settle"
-    | "help";
+    | "help"
+    | "account";
   expense?: Expense;
 } | null;
 const categories = [
@@ -94,10 +96,16 @@ function CategoryIcon({
 function Auth({
   mode = "login",
   demoEnabled = false,
+  googleEnabled = false,
+  returnTo = "/",
+  oauthMessage = "",
   onSignedIn,
 }: {
   mode?: "login" | "register";
   demoEnabled?: boolean;
+  googleEnabled?: boolean;
+  returnTo?: string;
+  oauthMessage?: string;
   onSignedIn: (user: User, demo?: boolean) => Promise<void>;
 }) {
   const [registering, setRegistering] = useState(mode === "register"),
@@ -163,6 +171,12 @@ function Auth({
               ? "An account for every adventure you share."
               : "Your people. Your plans. Everything accounted for."}
           </p>
+          {oauthMessage && (
+            <p role="alert" className="form-error oauth-message">
+              {oauthMessage}
+            </p>
+          )}
+          {googleEnabled && <GoogleSignIn returnTo={returnTo} />}
           <form onSubmit={handleSubmit(submit)} className="stack-form">
             {registering && (
               <label>
@@ -319,6 +333,13 @@ export function SplitzyApp({
   const currentGroup = useRef(groupId);
   currentGroup.current = groupId;
   const [demoEnabled, setDemoEnabled] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(false),
+    [oauthMessage, setOauthMessage] = useState("");
+  const authReturnTo = joinToken
+    ? "/join?token=" + encodeURIComponent(joinToken)
+    : groupId
+      ? "/groups/" + groupId
+      : "/";
   const [user, setUser] = useState<User | null>(null),
     [groups, setGroups] = useState<Group[]>([]),
     [detail, setDetail] = useState<GroupDetail | null>(null),
@@ -359,9 +380,12 @@ export function SplitzyApp({
   }, [groupId]);
   useEffect(() => {
     let live = true;
-    api<{ demoMode: boolean }>("/config")
+    api<{ demoMode: boolean; googleAuthEnabled?: boolean }>("/config")
       .then((config) => {
-        if (live) setDemoEnabled(config.demoMode);
+        if (live) {
+          setDemoEnabled(config.demoMode);
+          setGoogleEnabled(config.googleAuthEnabled === true);
+        }
       })
       .catch(() => {
         if (live) setDemoEnabled(false);
@@ -369,6 +393,24 @@ export function SplitzyApp({
     return () => {
       live = false;
     };
+  }, []);
+  useEffect(() => {
+    const url = new URL(window.location.href),
+      status = url.searchParams.get("oauth");
+    if (!status) return;
+    if (status === "google_linked") {
+      setNotice("Google connected. Your account and expenses stay together.");
+      setModal({ kind: "account" });
+    } else if (Object.hasOwn(googleMessages, status)) {
+      setOauthMessage(googleMessages[status]);
+      setError(googleMessages[status]);
+    }
+    url.searchParams.delete("oauth");
+    window.history.replaceState(
+      window.history.state,
+      "",
+      url.pathname + url.search + url.hash,
+    );
   }, []);
   useEffect(() => {
     let live = true;
@@ -508,7 +550,14 @@ export function SplitzyApp({
     );
   if (!user || authMode)
     return (
-      <Auth mode={authMode} demoEnabled={demoEnabled} onSignedIn={signedIn} />
+      <Auth
+        mode={authMode}
+        demoEnabled={demoEnabled}
+        googleEnabled={googleEnabled}
+        returnTo={authReturnTo}
+        oauthMessage={oauthMessage}
+        onSignedIn={signedIn}
+      />
     );
   const active = detail?.expenses.filter((e) => !e.reversed) ?? [];
   const total = active.reduce((s, e) => s + e.amount, 0),
@@ -541,7 +590,9 @@ export function SplitzyApp({
               ? (modal.expense?.description ?? "Expense details")
               : modal?.kind === "settle"
                 ? "Record a payment"
-                : "How Splitzy keeps things fair";
+                : modal?.kind === "account"
+                  ? "Account settings"
+                  : "How Splitzy keeps things fair";
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main">
@@ -641,11 +692,20 @@ export function SplitzyApp({
             <CircleHelp size={17} /> A little help
           </button>
           <div className="user-row">
-            <Avatar name={user.name} />
-            <span>
-              <strong>{user.name}</strong>
-              <small>Your personal space</small>
-            </span>
+            <button
+              className="account-menu-button"
+              aria-label="Account settings"
+              onClick={() => {
+                setMobile(false);
+                setModal({ kind: "account" });
+              }}
+            >
+              <Avatar name={user.name} />
+              <span>
+                <strong>{user.name}</strong>
+                <small>Account settings</small>
+              </span>
+            </button>
             <Button
               variant="ghost"
               size="icon"
@@ -1453,6 +1513,13 @@ export function SplitzyApp({
         }
         wide={modal?.kind === "expense"}
       >
+        {modal?.kind === "account" && (
+          <AccountSettings
+            user={user}
+            googleEnabled={googleEnabled}
+            returnTo={authReturnTo}
+          />
+        )}
         {modal?.kind === "new-group" && (
           <GroupForm
             onCancel={close}
