@@ -143,5 +143,11 @@ export function paise(value: string): number {
 }
 
 export interface AppConfig {
+  googleAuthEnabled: boolean;
   demoMode: boolean;
+}
+
+export interface AuthProviders {
+  password: boolean;
+  google: boolean;
 }

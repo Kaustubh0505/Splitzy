@@ -1,3 +1,7 @@
+import { mountGoogleAuth } from "./google-routes";
+import { createGoogleProvider, type GoogleProvider } from "./google-provider";
+import type { GoogleConfig } from "./google-config";
+import { allowedAppOrigins } from "./origin";
 import express, {
   type Request,
   type Response,
@@ -39,10 +43,20 @@ import {
 export function createApp(
   secret: string,
   origin = "http://localhost:3100",
-  options: { demoMode?: boolean } = {},
+  options: {
+    demoMode?: boolean;
+    allowLoopbackAliases?: boolean;
+    google?: GoogleConfig;
+    googleProvider?: GoogleProvider;
+  } = {},
 ) {
   if (secret.length < 32)
     throw new Error("JWT_SECRET must contain at least 32 characters.");
+  const origins = allowedAppOrigins(
+    origin,
+    process.env.NODE_ENV !== "production" &&
+      options.allowLoopbackAliases !== false,
+  );
   const app = express();
   app.disable("x-powered-by");
   app.use(helmet());
@@ -53,7 +67,7 @@ export function createApp(
     if (
       !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
       req.headers.origin &&
-      req.headers.origin !== origin
+      !origins.has(req.headers.origin)
     ) {
       next(new AppError(403, "Request origin is not allowed.", "FORBIDDEN"));
       return;
@@ -114,6 +128,7 @@ export function createApp(
       });
       if (!s) throw new Error();
       res.locals.actor = String(decoded.sub);
+      res.locals.sessionFamily = s.family;
       next();
     } catch {
       next(new AppError(401, "Please sign in to continue.", "UNAUTHENTICATED"));
@@ -146,9 +161,22 @@ export function createApp(
       .json({ ok: ready, database: ready ? "connected" : "unavailable" });
   });
   app.get("/api/v1/config", (_req, res) =>
-    res.json({ demoMode: options.demoMode === true }),
+    res.json({
+      demoMode: options.demoMode === true,
+      googleAuthEnabled: !!options.google,
+    }),
   );
 
+  mountGoogleAuth(app, {
+    origin,
+    config: options.google,
+    provider: options.google
+      ? (options.googleProvider ?? createGoogleProvider(options.google))
+      : undefined,
+    cookie,
+    auth,
+    issue,
+  });
   app.post("/api/v1/auth/register", authLimit, async (req, res) => {
     const data = registerSchema.parse(req.body);
     if (await UserModel.exists({ email: data.email }))
@@ -170,7 +198,11 @@ export function createApp(
     const u = await UserModel.findOne({ email: data.email }).select(
       "+passwordHash",
     );
-    if (!u || !(await bcrypt.compare(data.password, u.passwordHash)))
+    if (
+      !u ||
+      !u.passwordHash ||
+      !(await bcrypt.compare(data.password, u.passwordHash))
+    )
       throw new AppError(
         401,
         "Email or password is incorrect.",

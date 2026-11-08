@@ -11,6 +11,7 @@ async function start() {
   await connect(config.uri, { requireFreshDatabase: !config.demoMode });
   const server = createApp(config.secret, config.origin, {
     demoMode: config.demoMode,
+    google: config.google,
   }).listen(config.port, "127.0.0.1", () =>
     console.log(
       `Splitzy API ready on http://127.0.0.1:${config.port} (${config.demoMode ? "local demo" : "configured database"})`,
