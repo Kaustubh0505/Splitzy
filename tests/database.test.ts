@@ -156,6 +156,7 @@ describe("database configuration and safe initialization", () => {
     expect((await request(app).get("/health/ready")).status).toBe(503);
     expect((await request(app).get("/api/v1/config")).body).toEqual({
       demoMode: false,
+      googleAuthEnabled: false,
     });
     expect(
       (
@@ -163,7 +164,7 @@ describe("database configuration and safe initialization", () => {
           "/api/v1/config",
         )
       ).body,
-    ).toEqual({ demoMode: true });
+    ).toEqual({ demoMode: true, googleAuthEnabled: false });
     await connect(repl.getUri("readiness"));
     expect((await request(app).get("/health/ready")).status).toBe(200);
     await disconnect();

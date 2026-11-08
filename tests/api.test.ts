@@ -64,6 +64,19 @@ describe("authenticated transactional API", () => {
     expect((await request(app).get("/api/v1/groups")).status).toBe(401);
     expect((await agents[3].get("/api/v1/groups/" + groupId)).status).toBe(404);
   });
+  it("registers an account through the development IPv4 browser origin", async () => {
+    const result = await request(app)
+      .post("/api/v1/auth/register")
+      .set("Origin", "http://127.0.0.1:3100")
+      .send({
+        name: "Loopback Browser",
+        email: "loopback-browser@example.test",
+        password: "CorrectHorse123!",
+      });
+    expect(result.status).toBe(201);
+    expect(result.body.email).toBe("loopback-browser@example.test");
+    expect(result.body.passwordHash).toBeUndefined();
+  });
   it("sets HttpOnly credentials and rejects untrusted origins", async () => {
     const r = await request(app)
       .post("/api/v1/auth/login")
