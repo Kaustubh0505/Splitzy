@@ -124,6 +124,22 @@ export const OAuthAttemptModel = model(
   },
   [{ fields: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } }],
 );
+export const ConversationModel = model(
+  "Conversation",
+  {
+    actorId: str,
+    groupId: { type: String, immutable: true },
+    version: { type: Number, default: 0 },
+    messages: [Schema.Types.Mixed],
+    pending: Schema.Types.Mixed,
+    status: { type: String, default: "idle" },
+    expiresAt: Date,
+  },
+  [
+    { fields: { actorId: 1, groupId: 1, createdAt: -1 } },
+    { fields: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
+  ],
+);
 export const models = [
   UserModel,
   GroupModel,
@@ -134,6 +150,7 @@ export const models = [
   InviteModel,
   SessionModel,
   OAuthAttemptModel,
+  ConversationModel,
 ];
 export function plain(doc: any): any {
   if (!doc) return doc;
