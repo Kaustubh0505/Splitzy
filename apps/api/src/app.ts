@@ -1,3 +1,4 @@
+import { mountAssistant, type Planner } from "./assistant";
 import { mountGoogleAuth } from "./google-routes";
 import { createGoogleProvider, type GoogleProvider } from "./google-provider";
 import type { GoogleConfig } from "./google-config";
@@ -45,6 +46,7 @@ export function createApp(
   origin = "http://localhost:3100",
   options: {
     demoMode?: boolean;
+    assistantPlanner?: Planner;
     allowLoopbackAliases?: boolean;
     google?: GoogleConfig;
     googleProvider?: GoogleProvider;
@@ -259,6 +261,7 @@ export function createApp(
     res.json(plain(u));
   });
   app.use("/api/v1", auth);
+  mountAssistant(app, options.assistantPlanner);
   const actor = (res: Response) => res.locals.actor as string;
   const key = (req: Request) => req.header("Idempotency-Key") ?? "";
   const param = (req: Request, name: string) => id.parse(req.params[name]);
