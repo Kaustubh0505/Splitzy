@@ -1,4 +1,5 @@
 "use client";
+import { Assistant } from "./assistant";
 import { GoogleSignIn, AccountSettings, googleMessages } from "./google-auth";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -46,7 +47,8 @@ type Modal = {
     | "expense-detail"
     | "settle"
     | "help"
-    | "account";
+    | "account"
+    | "assistant";
   expense?: Expense;
 } | null;
 const categories = [
@@ -576,23 +578,25 @@ export function SplitzyApp({
         (!toDate || e.date <= toDate),
     ) ?? [];
   const title =
-    modal?.kind === "new-group"
-      ? "A new group, a new plan."
-      : modal?.kind === "edit-group"
-        ? "Group settings"
-        : modal?.kind === "invite"
-          ? "Bring your people along."
-          : modal?.kind === "expense"
-            ? modal.expense
-              ? "Edit expense"
-              : "Add an expense"
-            : modal?.kind === "expense-detail"
-              ? (modal.expense?.description ?? "Expense details")
-              : modal?.kind === "settle"
-                ? "Record a payment"
-                : modal?.kind === "account"
-                  ? "Account settings"
-                  : "How Splitzy keeps things fair";
+    modal?.kind === "assistant"
+      ? `Ask Splitzy · ${detail?.group.name ?? "Group"}`
+      : modal?.kind === "new-group"
+        ? "A new group, a new plan."
+        : modal?.kind === "edit-group"
+          ? "Group settings"
+          : modal?.kind === "invite"
+            ? "Bring your people along."
+            : modal?.kind === "expense"
+              ? modal.expense
+                ? "Edit expense"
+                : "Add an expense"
+              : modal?.kind === "expense-detail"
+                ? (modal.expense?.description ?? "Expense details")
+                : modal?.kind === "settle"
+                  ? "Record a payment"
+                  : modal?.kind === "account"
+                    ? "Account settings"
+                    : "How Splitzy keeps things fair";
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main">
@@ -1486,8 +1490,34 @@ export function SplitzyApp({
           )}
         </main>
       </div>
+      {groupId && detail?.group.id === groupId && (
+        <button
+          type="button"
+          className="assistant-launcher"
+          aria-label="Ask Splitzy"
+          aria-haspopup="dialog"
+          hidden={!!modal || mobile}
+          onClick={() => setModal({ kind: "assistant" })}
+        >
+          <span className="brand-symbol" aria-hidden="true">
+            <Square />
+            <Square />
+          </span>
+          <span className="assistant-tooltip" aria-hidden="true">
+            Ask Splitzy
+          </span>
+        </button>
+      )}
       {notice && (
-        <div className="toast" role="status">
+        <div
+          className={
+            "toast" +
+            (groupId && detail?.group.id === groupId
+              ? " toast-above-assistant"
+              : "")
+          }
+          role="status"
+        >
           <Check size={18} />
           <span>{notice}</span>
           <button
@@ -1513,6 +1543,15 @@ export function SplitzyApp({
         }
         wide={modal?.kind === "expense"}
       >
+        {modal?.kind === "assistant" &&
+          groupId &&
+          detail?.group.id === groupId && (
+            <Assistant
+              key={groupId}
+              groupId={groupId}
+              onSaved={() => refresh("Expense saved.")}
+            />
+          )}
         {modal?.kind === "account" && (
           <AccountSettings
             user={user}
