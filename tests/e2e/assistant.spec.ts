@@ -1,4 +1,4 @@
-import {readFileSync} from "node:fs";
+import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 test("assistant previews, confirms and reloads a saved expense", async ({
   page,
@@ -66,11 +66,22 @@ test("assistant previews, confirms and reloads a saved expense", async ({
       };
       data = c;
     } else if (path.endsWith("/messages")) {
+      const correction =
+        route.request().postDataJSON().message === "make it 600";
+      const preview = correction
+        ? {
+            ...pending,
+            id: "revised-proposal",
+            defaults: ["payer", "participants"],
+            expense: { ...pending.expense, amount: 60000 },
+            shares: pending.shares.map((s) => ({ ...s, amount: 30000 })),
+          }
+        : pending;
       c = {
         ...c,
-        pending,
+        pending: preview,
         status: "pending",
-        version: 1,
+        version: (c.version ?? 0) + 1,
         messages: [
           {
             role: "assistant",
@@ -81,6 +92,7 @@ test("assistant previews, confirms and reloads a saved expense", async ({
       data = c;
     } else if (path.endsWith("/decision")) {
       expect(verb).toBe("POST");
+      expect(route.request().postDataJSON().pendingId).toBe("revised-proposal");
       confirmed++;
       c = {
         ...c,
@@ -141,6 +153,20 @@ test("assistant previews, confirms and reloads a saved expense", async ({
   await expect(
     page.getByRole("region", { name: "Review expense" }),
   ).toBeVisible();
+  expect(confirmed).toBe(0);
+  await expect(page.getByLabel("Your message")).toBeEnabled();
+  await page.getByLabel("Your message").fill("make it 600");
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Send message" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByText("Defaults applied:", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Review expense" }),
+  ).toContainText("600");
   expect(confirmed).toBe(0);
   await page.screenshot({
     path: ".impeccable/review/assistant-" + test.info().project.name + ".png",
@@ -268,7 +294,12 @@ test("switching groups restores scoped history and ignores a delayed old respons
 test("answer evidence opens same-group matching expenses and clears filters", async ({
   page,
 }) => {
-  const fixture = JSON.parse(readFileSync(new URL("../../scripts/evals/fixture.json",import.meta.url),"utf8"));
+  const fixture = JSON.parse(
+    readFileSync(
+      new URL("../../scripts/evals/fixture.json", import.meta.url),
+      "utf8",
+    ),
+  );
   const group = fixture.group,
     actor = fixture.members[0];
   let c: any = null;
@@ -308,7 +339,7 @@ test("answer evidence opens same-group matching expenses and clears filters", as
                 matchingCount: 2,
                 total: 150000,
                 rows: fixture.expenses.filter(
-                  (e:any) => e.category === "Food" && !e.reversed,
+                  (e: any) => e.category === "Food" && !e.reversed,
                 ),
                 expenseIds: [],
                 truncated: false,
