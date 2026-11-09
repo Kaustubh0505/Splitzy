@@ -129,6 +129,8 @@ export const ConversationModel = model(
   {
     actorId: str,
     groupId: { type: String, immutable: true },
+    queryContext: [Schema.Types.Mixed],
+    clarification: Schema.Types.Mixed,
     version: { type: Number, default: 0 },
     messages: [Schema.Types.Mixed],
     pending: Schema.Types.Mixed,
@@ -140,7 +142,20 @@ export const ConversationModel = model(
     { fields: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
   ],
 );
+export const McpTokenModel = model(
+  "McpToken",
+  {
+    actorId: str,
+    name: str,
+    tokenHash: { ...str, unique: true, select: false },
+    scopes: [String],
+    revoked: { type: Boolean, default: false },
+    expiresAt: Date,
+  },
+  [{ fields: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } }],
+);
 export const models = [
+  McpTokenModel,
   UserModel,
   GroupModel,
   ExpenseModel,
