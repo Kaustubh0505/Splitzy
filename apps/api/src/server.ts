@@ -1,3 +1,4 @@
+import { initializeTracing, flushTracing } from "./tracing";
 import "dotenv/config";
 import {
   connect,
@@ -8,6 +9,7 @@ import { createApp } from "./app";
 import { serverConfig } from "./config";
 async function start() {
   const config = serverConfig();
+  initializeTracing();
   await connect(config.uri, { requireFreshDatabase: !config.demoMode });
   const server = createApp(config.secret, config.origin, {
     demoMode: config.demoMode,
@@ -27,10 +29,12 @@ async function start() {
     }, 10000);
     force.unref();
     server.close(() => {
-      void disconnect().then(() => {
-        clearTimeout(force);
-        process.exit(0);
-      });
+      void flushTracing()
+        .then(() => disconnect())
+        .then(() => {
+          clearTimeout(force);
+          process.exit(0);
+        });
     });
   }
   process.on("SIGINT", stop);
