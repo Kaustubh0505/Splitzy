@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import type { AuthProviders, User } from "@splitzy/contracts";
 import { api, json } from "@/lib/api";
+import { McpTokens } from "./mcp-tokens";
 import { Button } from "./ui/button";
 
 export const googleMessages: Record<string, string> = {
@@ -217,6 +218,7 @@ export function AccountSettings({
           )}
         </>
       )}
+      <McpTokens />
       {error && (
         <p role="alert" className="form-error">
           {error}
