@@ -7,6 +7,7 @@ import {
   models,
   ExpenseModel,
   GroupModel,
+  UserModel,
   ConversationModel,
 } from "../packages/application/src/index";
 import { createApp } from "../apps/api/src/app";
@@ -253,4 +254,119 @@ it("allows archived-group reads but rejects new expenses", async () => {
   expect((await message()).status).toBe(200);
   output = draft;
   expect((await message("Add dinner", 1)).status).toBe(409);
+});
+
+const readDraft = (extra: any) => ({
+  metric: null,
+  person: null,
+  payer: null,
+  participant: null,
+  category: null,
+  search: null,
+  from: null,
+  to: null,
+  period: null,
+  amountOp: null,
+  amount: null,
+  groupBy: null,
+  clear: [],
+  ...extra,
+});
+it("persists structured query context, evidence and filtered follow-ups", async () => {
+  output = {
+    action: "query",
+    followUp: false,
+    queries: [
+      readDraft({ metric: "list", from: "2026-11-01", to: "2026-11-08" }),
+    ],
+  };
+  const first = await message("Show expenses this week");
+  expect(first.status).toBe(200);
+  expect(first.body.messages.at(-1).evidence[0].query.from).toBe("2026-11-01");
+  output = {
+    action: "query",
+    followUp: true,
+    queries: [readDraft({ category: "Food" })],
+  };
+  const next = await message("And only food?", 1);
+  expect(next.body.messages.at(-1).evidence[0].query).toMatchObject({
+    metric: "list",
+    category: "Food",
+    from: "2026-11-01",
+    to: "2026-11-08",
+  });
+});
+it("resets filters on a new question and executes at most two comparisons", async () => {
+  output = {
+    action: "query",
+    followUp: false,
+    queries: [readDraft({ metric: "total", category: "Food" })],
+  };
+  await message();
+  output = {
+    action: "query",
+    followUp: false,
+    queries: [
+      readDraft({ metric: "paid", person: "me" }),
+      readDraft({ metric: "share", person: "me" }),
+    ],
+  };
+  const reply = await message("Compare what I paid and my share", 1);
+  expect(reply.body.messages.at(-1).evidence).toHaveLength(2);
+  expect(reply.body.messages.at(-1).evidence[0].query.category).toBeUndefined();
+  output = {
+    action: "query",
+    followUp: false,
+    queries: [
+      readDraft({ metric: "total" }),
+      readDraft({ metric: "total" }),
+      readDraft({ metric: "total" }),
+    ],
+  };
+  expect((await message("three queries", 2)).status).toBe(422);
+});
+
+it("recovers an unresolved comparison member without losing the other query", async () => {
+  const users = await UserModel.create([
+    { name: "Rahul Sharma", email: "rs@example.test" },
+    { name: "Rahul Verma", email: "rv@example.test" },
+  ]);
+  await GroupModel.updateOne(
+    { _id: groupId },
+    { $addToSet: { members: { $each: users.map((u) => String(u._id)) } } },
+  );
+  output = {
+    action: "query",
+    followUp: false,
+    queries: [
+      readDraft({ metric: "paid", person: "me" }),
+      readDraft({ metric: "paid", person: "Rahul" }),
+    ],
+  };
+  const first = await message("Compare what I paid and what Rahul paid");
+  expect(first.body.messages.at(-1).content).toContain("Which Rahul");
+  expect(first.body.messages.at(-1).evidence).toBeUndefined();
+  output = {
+    action: "query",
+    followUp: true,
+    queries: [readDraft({ person: "Rahul Sharma" })],
+  };
+  const next = await message("Rahul Sharma", 1);
+  expect(next.body.messages.at(-1).evidence).toHaveLength(2);
+  expect(next.body.messages.at(-1).evidence[0].query.person).toBe(userId);
+  expect(next.body.messages.at(-1).evidence[1].query.person).toBe(
+    String(users[0]._id),
+  );
+});
+
+it("rechecks membership after interpretation before exposing ledger results", async () => {
+  planner.mockImplementationOnce(async () => {
+    await GroupModel.updateOne({ _id: groupId }, { $set: { members: [] } });
+    return {
+      action: "query",
+      followUp: false,
+      queries: [readDraft({ metric: "total" })],
+    };
+  });
+  expect((await message()).status).toBe(404);
 });

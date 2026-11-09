@@ -1,5 +1,5 @@
 import { it, expect, vi, afterEach } from "vitest";
-import { groqPlanner } from "../apps/api/src/assistant";
+import { groqPlanner, plan } from "../apps/api/src/assistant";
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -15,8 +15,7 @@ it("migrates the unavailable legacy default to the verified model", async () => 
             {
               message: {
                 content: JSON.stringify({
-                  action: "clarify",
-                  question: "Which group?",
+                  decision: { action: "clarify", question: "Which group?" },
                 }),
               },
             },
@@ -41,4 +40,23 @@ it.each([
     vi.fn(async () => new Response("private provider detail", { status })),
   );
   await expect(groqPlanner()!([])).rejects.toThrow(text);
+});
+
+it("repairs a schema failure once and shares the original deadline", async () => {
+  const planner = vi
+    .fn()
+    .mockResolvedValueOnce({ action: "bad" })
+    .mockResolvedValueOnce({ action: "clarify", question: "Which member?" });
+  expect((await plan(planner, [])).action).toBe("clarify");
+  expect(planner).toHaveBeenCalledTimes(2);
+  expect(planner.mock.calls[0][1].deadline).toBe(
+    planner.mock.calls[1][1].deadline,
+  );
+});
+it("does not retry provider authorization or rate failures", async () => {
+  vi.stubEnv("GROQ_API_KEY", "test-key");
+  const fetcher = vi.fn(async () => new Response("private", { status: 429 }));
+  vi.stubGlobal("fetch", fetcher);
+  await expect(plan(groqPlanner()!, [])).rejects.toThrow("rate limit");
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });
