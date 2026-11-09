@@ -31,6 +31,11 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import {
+  querySchema,
+  matchesReadExpense,
+  type ReadQuery,
+} from "@splitzy/contracts";
 import type { Expense, Group, GroupDetail, User } from "@splitzy/contracts";
 import { api, ApiError, dateLabel, json, money } from "@/lib/api";
 import { Button } from "./ui/button";
@@ -360,6 +365,10 @@ export function SplitzyApp({
     [toDate, setToDate] = useState(""),
     [filters, setFilters] = useState(false),
     [actionBusy, setActionBusy] = useState(false);
+  const [evidenceFilter, setEvidenceFilter] = useState<ReadQuery | null>(null);
+  useEffect(() => {
+    setEvidenceFilter(null);
+  }, [groupId]);
   const loadGroups = useCallback(async () => {
     const gs = await api<Group[]>("/groups");
     setGroups(gs.sort((a, b) => a.name.localeCompare(b.name)));
@@ -571,6 +580,7 @@ export function SplitzyApp({
   const visible =
     detail?.expenses.filter(
       (e) =>
+        (!evidenceFilter || matchesReadExpense(e, evidenceFilter)) &&
         e.description.toLowerCase().includes(search.toLowerCase()) &&
         (category === "All categories" || e.category === category) &&
         (payer === "Everyone" || e.paidBy === payer) &&
@@ -941,7 +951,9 @@ export function SplitzyApp({
                         <div className="ledger-toolbar">
                           <div className="panel-title">
                             <h2>Expenses</h2>
-                            <span className="count-badge">{active.length}</span>
+                            <span className="count-badge">
+                              {evidenceFilter ? visible.length : active.length}
+                            </span>
                           </div>
                           <div className="ledger-controls">
                             <label className="search-field">
@@ -974,6 +986,21 @@ export function SplitzyApp({
                             </Button>
                           </div>
                         </div>
+                        {evidenceFilter && (
+                          <div
+                            role="status"
+                            className="assistant-filter-banner"
+                          >
+                            Showing matching expenses from Ask Splitzy.
+                            <button
+                              type="button"
+                              className="button button-ghost"
+                              onClick={() => setEvidenceFilter(null)}
+                            >
+                              Clear assistant filters
+                            </button>
+                          </div>
+                        )}
                         {filters && (
                           <div className="filter-row">
                             <label>
@@ -1549,7 +1576,30 @@ export function SplitzyApp({
             <Assistant
               key={groupId}
               groupId={groupId}
-              onSaved={() => refresh("Expense saved.")}
+              onSaved={(operation) =>
+                refresh(
+                  operation === "record_settlement"
+                    ? "Payment recorded."
+                    : operation === "reverse_expense"
+                      ? "Expense reversed."
+                      : operation === "update_expense"
+                        ? "Expense updated."
+                        : "Expense saved.",
+                )
+              }
+              onViewEvidence={(e) => {
+                if (e.groupId !== groupId) return;
+                const parsed = querySchema.safeParse(e.query);
+                if (!parsed.success) return;
+                setEvidenceFilter(parsed.data);
+                setSearch("");
+                setCategory("All categories");
+                setPayer("Everyone");
+                setFromDate("");
+                setToDate("");
+                setTab("Expenses");
+                setModal(null);
+              }}
             />
           )}
         {modal?.kind === "account" && (

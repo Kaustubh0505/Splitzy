@@ -1,15 +1,18 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
 import { api, json, money } from "@/lib/api";
+import type { AnswerEvidence } from "@splitzy/contracts";
 import { Button } from "./ui/button";
 type Conversation = {
   id: string;
   groupId: string;
   version: number;
   status: string;
-  messages: { role: string; content: string }[];
+  messages: { role: string; content: string; evidence?: AnswerEvidence[] }[];
   pending?: {
     id: string;
+    operation?: string;
+    previous?: { description: string; amount: number; date: string };
     groupName: string;
     payer: string;
     expense: {
@@ -24,9 +27,11 @@ type Conversation = {
 export function Assistant({
   onSaved,
   groupId,
+  onViewEvidence,
 }: {
-  onSaved: () => Promise<void>;
+  onSaved: (operation?: string) => Promise<void>;
   groupId: string;
+  onViewEvidence: (e: AnswerEvidence) => void;
 }) {
   const [conversation, setConversation] = useState<Conversation | null>(null),
     [message, setMessage] = useState(""),
@@ -107,7 +112,8 @@ export function Assistant({
           `/assistant/conversations/${conversation.id}?groupId=${groupId}`,
         ),
       );
-      if (confirm && mounted.current) await onSaved();
+      if (confirm && mounted.current)
+        await onSaved(conversation.pending.operation);
     } catch (e) {
       if (mounted.current) setError((e as Error).message);
     } finally {
@@ -143,20 +149,59 @@ export function Assistant({
           <div key={i} className={"assistant-message " + m.role}>
             <strong>{m.role === "user" ? "You" : "Splitzy"}</strong>
             <p>{m.content}</p>
+            {m.evidence
+              ?.filter((e) => e.groupId === groupId && e.rows.length > 0)
+              .map((e, index) => (
+                <div key={index} className="assistant-evidence">
+                  <span>
+                    {e.matchingCount} matching expenses · {e.timezone}
+                    {e.truncated ? " · preview limited to 30" : ""}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => onViewEvidence(e)}
+                  >
+                    View matching expenses
+                    {m.evidence!.length > 1 ? ` (${index + 1})` : ""}
+                  </Button>
+                </div>
+              ))}
           </div>
         ))}
       </div>
       {pending && conversation?.pending && (
         <section className="assistant-review" aria-label="Review expense">
-          <span className="eyebrow">READY FOR YOUR REVIEW</span>
+          <span className="eyebrow">
+            {conversation.pending.operation === "reverse_expense"
+              ? "REVIEW EXPENSE REVERSAL"
+              : conversation.pending.operation === "update_expense"
+                ? "REVIEW EXPENSE UPDATE"
+                : conversation.pending.operation === "record_settlement"
+                  ? "REVIEW RECORDED PAYMENT"
+                  : "READY FOR YOUR REVIEW"}
+          </span>
           <h3>{conversation.pending.expense.description}</h3>
+          {conversation.pending.previous && (
+            <p>
+              Existing expense: {conversation.pending.previous.description} ·{" "}
+              {money(conversation.pending.previous.amount)} ·{" "}
+              {conversation.pending.previous.date}
+            </p>
+          )}
           <strong>{money(conversation.pending.expense.amount)}</strong>
           <p>
             {conversation.pending.groupName} ·{" "}
             {conversation.pending.expense.date} ·{" "}
-            {conversation.pending.expense.category}
+            {conversation.pending.operation !== "record_settlement" &&
+              conversation.pending.expense.category}
           </p>
-          <p>Paid by {conversation.pending.payer}</p>
+          <p>
+            {conversation.pending.operation === "record_settlement"
+              ? "Sender: "
+              : "Paid by "}
+            {conversation.pending.payer}
+          </p>
           <ul>
             {conversation.pending.shares.map((s, i) => (
               <li key={i}>
