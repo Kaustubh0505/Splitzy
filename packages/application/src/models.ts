@@ -130,6 +130,7 @@ export const ConversationModel = model(
     actorId: str,
     groupId: { type: String, immutable: true },
     queryContext: [Schema.Types.Mixed],
+    expenseDraft: Schema.Types.Mixed,
     clarification: Schema.Types.Mixed,
     version: { type: Number, default: 0 },
     messages: [Schema.Types.Mixed],
