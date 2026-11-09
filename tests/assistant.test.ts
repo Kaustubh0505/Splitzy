@@ -370,3 +370,118 @@ it("rechecks membership after interpretation before exposing ledger results", as
   });
   expect((await message()).status).toBe(404);
 });
+
+it("defaults typed drafts, revises previews and rejects stale approvals", async () => {
+  const { emptyExpenseIntent } = await import("../apps/api/src/expense-intent");
+  output = {
+    action: "draft_expense",
+    followUp: false,
+    draft: { ...emptyExpenseIntent(), amount: "500" },
+  };
+  const first = await message("split 500 equally");
+  expect(first.status).toBe(200);
+  expect(first.body.pending.expense.paidBy).toBe(userId);
+  expect(first.body.pending.expense.description).toBe("Shared expense");
+  output = {
+    action: "draft_expense",
+    followUp: true,
+    draft: { ...emptyExpenseIntent(), amount: "600" },
+  };
+  const second = await message("make it 600", first.body.version);
+  expect(second.status).toBe(200);
+  expect(second.body.pending.expense.amount).toBe(60000);
+  expect(second.body.pending.id).not.toBe(first.body.pending.id);
+  expect((await decide(first.body.pending.id)).status).toBe(409);
+  expect(await ExpenseModel.countDocuments()).toBe(0);
+  expect((await decide(second.body.pending.id)).status).toBe(200);
+  expect(await ExpenseModel.countDocuments()).toBe(1);
+});
+it("persists incomplete drafts and invalidates an ambiguous correction", async () => {
+  const { emptyExpenseIntent } = await import("../apps/api/src/expense-intent");
+  output = {
+    action: "draft_expense",
+    followUp: false,
+    draft: emptyExpenseIntent(),
+  };
+  const first = await message("split equally");
+  expect(first.body.pending).toBeNull();
+  expect(first.body.expenseDraft).toBeTruthy();
+  output = {
+    action: "draft_expense",
+    followUp: true,
+    draft: { ...emptyExpenseIntent(), amount: "500" },
+  };
+  const second = await message("500", first.body.version);
+  expect(second.body.pending).toBeTruthy();
+  output = {
+    action: "draft_expense",
+    followUp: true,
+    draft: { ...emptyExpenseIntent(), payer: "Unknown" },
+  };
+  const third = await message("Unknown paid", second.body.version);
+  expect(third.status).toBe(200);
+  expect(third.body.pending).toBeNull();
+  expect((await decide(second.body.pending.id)).status).toBe(409);
+});
+
+it("preserves a pending draft during reads and clears it on cancellation", async () => {
+  const { emptyExpenseIntent } = await import("../apps/api/src/expense-intent");
+  output = {
+    action: "draft_expense",
+    followUp: false,
+    draft: { ...emptyExpenseIntent(), amount: "500" },
+  };
+  const first = await message("split 500 equally");
+  const { draftSchema } = await import("../packages/contracts/src/index");
+  output = {
+    action: "query",
+    followUp: false,
+    queries: [
+      draftSchema.parse({
+        ...Object.fromEntries(
+          Object.keys(draftSchema.shape).map((k) => [
+            k,
+            k === "clear" ? [] : null,
+          ]),
+        ),
+        metric: "total",
+      }),
+    ],
+  };
+  const read = await message("total spending?", first.body.version);
+  expect(read.status).toBe(200);
+  expect(read.body.pending.id).toBe(first.body.pending.id);
+  expect(read.body.expenseDraft.amount).toBe("500");
+  expect((await decide(first.body.pending.id, false)).status).toBe(200);
+  expect(
+    (await ConversationModel.findById(conversation.id))!.expenseDraft,
+  ).toBeNull();
+});
+it("rejects an unrelated new expense while a preview exists", async () => {
+  const { emptyExpenseIntent } = await import("../apps/api/src/expense-intent");
+  output = {
+    action: "draft_expense",
+    followUp: false,
+    draft: { ...emptyExpenseIntent(), amount: "500" },
+  };
+  const first = await message("split 500");
+  const second = await message("add another expense", first.body.version);
+  expect(second.status).toBe(409);
+  expect((await ConversationModel.findById(conversation.id))!.pending.id).toBe(
+    first.body.pending.id,
+  );
+});
+it("can correct a legacy new-expense preview without stored draft state", async () => {
+  const first = await message();
+  const { emptyExpenseIntent } = await import("../apps/api/src/expense-intent");
+  output = {
+    action: "draft_expense",
+    followUp: true,
+    draft: { ...emptyExpenseIntent(), description: "Updated dinner" },
+  };
+  const corrected = await message("call it Updated dinner", first.body.version);
+  expect(corrected.status).toBe(200);
+  expect(corrected.body.pending.expense.description).toBe("Updated dinner");
+  expect(corrected.body.pending.expense.amount).toBe(150001);
+  expect((await decide(first.body.pending.id)).status).toBe(409);
+});

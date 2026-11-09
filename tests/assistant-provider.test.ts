@@ -60,3 +60,59 @@ it("does not retry provider authorization or rate failures", async () => {
   await expect(plan(groqPlanner()!, [])).rejects.toThrow("rate limit");
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
+
+it("repairs a semantic validation error with its specific reason", async () => {
+  const planner = vi.fn(
+    async (_messages: { role: string; content: string }[]) => ({
+      action: "clarify",
+      question: "Review",
+    }),
+  );
+  let validations = 0;
+  await plan(planner, [], () => {
+    if (validations++ === 0) throw Error("Use a payer filter for total");
+  });
+  expect(planner).toHaveBeenCalledTimes(2);
+  expect(planner.mock.calls[1][0].at(-1)?.content).toContain(
+    "Use a payer filter for total",
+  );
+});
+
+it("repairs provider JSON-generation failures without exposing rejected content", async () => {
+  vi.stubEnv("GROQ_API_KEY", "synthetic-key");
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: {
+            code: "json_validate_failed",
+            failed_generation: "PRIVATE-REJECTED",
+          },
+        }),
+        { status: 400 },
+      ),
+    )
+    .mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  decision: {
+                    action: "clarify",
+                    question: "Use the review button.",
+                  },
+                }),
+              },
+            },
+          ],
+        }),
+      ),
+    );
+  vi.stubGlobal("fetch", fetcher);
+  expect((await plan(groqPlanner()!, [])).action).toBe("clarify");
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher.mock.calls[1][1].body).not.toContain("PRIVATE-REJECTED");
+});
