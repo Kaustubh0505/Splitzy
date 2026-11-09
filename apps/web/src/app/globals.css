@@ -2578,3 +2578,40 @@ label {
     opacity: 0;
   }
 }
+
+.assistant-evidence {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.assistant-evidence span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.assistant-filter-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin: 12px 0;
+  font-size: 12px;
+}
+
+.stack-form .mcp-scope {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mcp-scope input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+  flex: 0 0 18px;
+  accent-color: var(--primary);
+}
+.stack-form .mcp-scope {flex-direction:row;justify-content:flex-start;text-align:left}
