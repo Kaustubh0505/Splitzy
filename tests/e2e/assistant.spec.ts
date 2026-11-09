@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import { test, expect } from "@playwright/test";
 test("assistant previews, confirms and reloads a saved expense", async ({
   page,
@@ -262,4 +263,95 @@ test("switching groups restores scoped history and ignores a delayed old respons
     page.getByRole("heading", { name: "Ask Splitzy · Beta" }),
   ).toBeVisible();
   await expect(page.getByText("Alpha history", { exact: true })).toHaveCount(0);
+});
+
+test("answer evidence opens same-group matching expenses and clears filters", async ({
+  page,
+}) => {
+  const fixture = JSON.parse(readFileSync(new URL("../../scripts/evals/fixture.json",import.meta.url),"utf8"));
+  const group = fixture.group,
+    actor = fixture.members[0];
+  let c: any = null;
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    let data: any;
+    if (path === "/api/v1/config")
+      data = { demoMode: false, googleAuthEnabled: false };
+    else if (path === "/api/v1/auth/me") data = actor;
+    else if (path === "/api/v1/groups") data = [group];
+    else if (path === `/api/v1/groups/${group.id}`)
+      data = { ...fixture, transfers: [] };
+    else if (path.endsWith("/assistant/config")) data = { enabled: true };
+    else if (path.endsWith("/assistant/latest")) data = c;
+    else if (path.endsWith("/assistant/conversations"))
+      data = c = {
+        id: "evidence-conversation",
+        groupId: group.id,
+        version: 0,
+        status: "idle",
+        messages: [],
+      };
+    else if (path.endsWith("/messages"))
+      data = c = {
+        ...c,
+        version: 1,
+        messages: [
+          {
+            role: "assistant",
+            content: "Food total: ₹1,500 across 2 expenses.",
+            evidence: [
+              {
+                kind: "total",
+                groupId: group.id,
+                query: { metric: "total", category: "Food" },
+                timezone: "Asia/Kolkata",
+                matchingCount: 2,
+                total: 150000,
+                rows: fixture.expenses.filter(
+                  (e:any) => e.category === "Food" && !e.reversed,
+                ),
+                expenseIds: [],
+                truncated: false,
+              },
+            ],
+          },
+        ],
+      };
+    else
+      return route.fulfill({
+        status: 403,
+        json: { error: { message: "Unexpected request blocked" } },
+      });
+    return route.fulfill({ json: data });
+  });
+  await page.goto("/groups/" + group.id);
+  await expect(
+    page.getByRole("heading", { name: "Goa Trip", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Ask Splitzy" }).click();
+  await page.getByLabel("Your message").fill("Food spending?");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await page
+    .getByRole("button", { name: "View matching expenses", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await expect(
+    page.getByText("Showing matching expenses from Ask Splitzy."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Open Dinner", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Open Cab", exact: true }),
+  ).toHaveCount(0);
+  await page.screenshot({
+    path:
+      ".impeccable/review/assistant-evidence-" +
+      test.info().project.name +
+      ".png",
+  });
+  await page.getByRole("button", { name: "Clear assistant filters" }).click();
+  await expect(
+    page.getByRole("button", { name: "Open Cab", exact: true }),
+  ).toBeVisible();
 });

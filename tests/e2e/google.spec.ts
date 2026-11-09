@@ -35,6 +35,7 @@ async function mockApp(
         status: 401,
         json: { error: { message: "Please sign in." } },
       });
+    if (path === "/api/v1/mcp/tokens") return route.fulfill({ json: [] });
     if (path === "/api/v1/groups") return route.fulfill({ json: [] });
     if (path === "/api/v1/auth/providers")
       return route.fulfill({
@@ -268,4 +269,62 @@ test("Google sign-in supports keyboard use and reduced motion at narrow and tabl
     page.getByRole("heading", { name: "Mock Google authorization" }),
   ).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("account settings creates scoped MCP tokens once and revokes them", async ({
+  page,
+}) => {
+  await mockApp(page, { signedIn: true });
+  let issued = false,
+    revoked = false;
+  await page.route("**/api/v1/mcp/tokens**", async (route) => {
+    const method = route.request().method();
+    if (method === "POST") {
+      expect(route.request().postDataJSON().scopes).toEqual(["read"]);
+      issued = true;
+      return route.fulfill({
+        json: {
+          id: "token-id",
+          token: "szm_synthetic_browser_fixture",
+          name: "My MCP client",
+          scopes: ["read"],
+          expiresAt: "2026-12-01T00:00:00Z",
+        },
+      });
+    }
+    if (method === "DELETE") {
+      revoked = true;
+      return route.fulfill({ json: { revoked: true } });
+    }
+    return route.fulfill({
+      json:
+        issued && !revoked
+          ? [
+              {
+                id: "token-id",
+                name: "My MCP client",
+                scopes: ["read"],
+                expiresAt: "2026-12-01T00:00:00Z",
+              },
+            ]
+          : [],
+    });
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Good things, shared." }),
+  ).toBeVisible();
+  await openAccount(page);
+  await page.getByRole("button", { name: "Create MCP token" }).click();
+  await expect(page.getByLabel("New MCP token")).toHaveValue(
+    "szm_synthetic_browser_fixture",
+  );
+  await page.screenshot({
+    path: ".impeccable/review/mcp-tokens-" + test.info().project.name + ".png",
+  });
+  await page.getByRole("button", { name: "Revoke", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Revoke", exact: true }),
+  ).toHaveCount(0);
+  expect(revoked).toBe(true);
 });
