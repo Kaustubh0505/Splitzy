@@ -12,10 +12,13 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "format": "prettier --write .",
-    "db:check": "tsx scripts/db-check.ts"
+    "db:check": "tsx scripts/db-check.ts",
+    "mcp": "node --import tsx apps/mcp-server/src/server.ts",
+    "mcp:stdio": "node --import tsx apps/mcp-server/src/stdio.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@playwright/test": "^1.56.1",
     "@types/bcryptjs": "^2.4.6",
     "@types/cookie-parser": "^1.4.9",

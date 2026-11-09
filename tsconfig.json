@@ -17,7 +17,8 @@
     "scripts/**/*.ts",
     "tests/**/*.ts",
     "vitest.config.ts",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "apps/mcp-server/**/*.ts"
   ],
   "exclude": ["node_modules", "apps/web"]
 }
