@@ -1,6 +1,6 @@
 # Splitzy
 
-A shared expense ledger built as an AI engineering portfolio project. Milestone 1 provides the manual application. Milestone 2 adds a Groq/LangGraph expense assistant with persisted review and confirmation. See [assistant setup](docs/ASSISTANT.md). MCP and hosted observability remain future work.
+A shared expense ledger built as an AI engineering portfolio project. Milestone 1 provides the manual application. Milestone 2 adds a Groq/LangGraph expense assistant with persisted review and confirmation. See [assistant setup](docs/ASSISTANT.md). Milestone 3 adds an independent authenticated MCP server; see [MCP setup](docs/MCP.md). Hosted observability remains future work.
 
 ## Run the local demo
 
@@ -103,4 +103,4 @@ API tests start a separate disposable MongoDB replica set; they do not touch you
 
 ## Delivery boundaries
 
-Milestones 1 and 2 are implemented locally; live Groq verification requires a configured key. No site has been published. Password reset, email delivery/verification, provider unlinking, live collaboration push, API pagination and remote MCP transport are not included. Invitation links are copied and shared manually. Normal startup requires an explicit database URI and a strong JWT secret in every environment; production also requires HTTPS and correct APP_ORIGIN. Deployment hardening and isolated hosted demo sessions remain Milestone 4.
+Milestones 1 and 2 are implemented locally; live Groq verification requires a configured key. No site has been published. Password reset, email delivery/verification, provider unlinking, live collaboration push, API pagination and public MCP OAuth deployment are not included. Invitation links are copied and shared manually. Normal startup requires an explicit database URI and a strong JWT secret in every environment; production also requires HTTPS and correct APP_ORIGIN. Deployment hardening and isolated hosted demo sessions remain Milestone 4.
