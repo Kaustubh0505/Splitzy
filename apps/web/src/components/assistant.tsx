@@ -12,6 +12,7 @@ type Conversation = {
   pending?: {
     id: string;
     operation?: string;
+    defaults?: string[];
     previous?: { description: string; amount: number; date: string };
     groupName: string;
     payer: string;
@@ -120,8 +121,11 @@ export function Assistant({
       if (mounted.current) setBusy(false);
     }
   }
-  const pending =
-    conversation?.status === "pending" || conversation?.status === "executing";
+  const composerLocked =
+    conversation?.status === "executing" ||
+    (conversation?.status === "pending" &&
+      !!conversation.pending?.operation &&
+      conversation.pending.operation !== "create_expense");
   return (
     <div className="assistant-panel stack-form">
       <p className="form-hint">
@@ -170,60 +174,67 @@ export function Assistant({
           </div>
         ))}
       </div>
-      {pending && conversation?.pending && (
-        <section className="assistant-review" aria-label="Review expense">
-          <span className="eyebrow">
-            {conversation.pending.operation === "reverse_expense"
-              ? "REVIEW EXPENSE REVERSAL"
-              : conversation.pending.operation === "update_expense"
-                ? "REVIEW EXPENSE UPDATE"
-                : conversation.pending.operation === "record_settlement"
-                  ? "REVIEW RECORDED PAYMENT"
-                  : "READY FOR YOUR REVIEW"}
-          </span>
-          <h3>{conversation.pending.expense.description}</h3>
-          {conversation.pending.previous && (
+      {["pending", "executing"].includes(conversation?.status ?? "") &&
+        conversation?.pending && (
+          <section className="assistant-review" aria-label="Review expense">
+            <span className="eyebrow">
+              {conversation.pending.operation === "reverse_expense"
+                ? "REVIEW EXPENSE REVERSAL"
+                : conversation.pending.operation === "update_expense"
+                  ? "REVIEW EXPENSE UPDATE"
+                  : conversation.pending.operation === "record_settlement"
+                    ? "REVIEW RECORDED PAYMENT"
+                    : "READY FOR YOUR REVIEW"}
+            </span>
+            <h3>{conversation.pending.expense.description}</h3>
+            {conversation.pending.previous && (
+              <p>
+                Existing expense: {conversation.pending.previous.description} ·{" "}
+                {money(conversation.pending.previous.amount)} ·{" "}
+                {conversation.pending.previous.date}
+              </p>
+            )}
+            <strong>{money(conversation.pending.expense.amount)}</strong>
             <p>
-              Existing expense: {conversation.pending.previous.description} ·{" "}
-              {money(conversation.pending.previous.amount)} ·{" "}
-              {conversation.pending.previous.date}
+              {conversation.pending.groupName} ·{" "}
+              {conversation.pending.expense.date} ·{" "}
+              {conversation.pending.operation !== "record_settlement" &&
+                conversation.pending.expense.category}
             </p>
-          )}
-          <strong>{money(conversation.pending.expense.amount)}</strong>
-          <p>
-            {conversation.pending.groupName} ·{" "}
-            {conversation.pending.expense.date} ·{" "}
-            {conversation.pending.operation !== "record_settlement" &&
-              conversation.pending.expense.category}
-          </p>
-          <p>
-            {conversation.pending.operation === "record_settlement"
-              ? "Sender: "
-              : "Paid by "}
-            {conversation.pending.payer}
-          </p>
-          <ul>
-            {conversation.pending.shares.map((s, i) => (
-              <li key={i}>
-                {s.name}
-                <strong>{money(s.amount)}</strong>
-              </li>
-            ))}
-          </ul>
-          <div className="assistant-actions">
-            <Button disabled={busy} onClick={() => decide(true)}>
-              Confirm and save
-            </Button>
-            <Button
-              variant="outline"
-              disabled={busy || conversation.status === "executing"}
-              onClick={() => decide(false)}
-            >
-              Cancel
-            </Button>
-          </div>
-        </section>
-      )}
+            <p>
+              {conversation.pending.operation === "record_settlement"
+                ? "Sender: "
+                : "Paid by "}
+              {conversation.pending.payer}
+            </p>
+            {!!conversation.pending.defaults?.length && (
+              <p className="form-hint">
+                Defaults applied: {conversation.pending.defaults.join(", ")}.
+                Tell me what to change before saving.
+              </p>
+            )}
+            <ul>
+              {conversation.pending.shares.map((s, i) => (
+                <li key={i}>
+                  {s.name}
+                  <strong>{money(s.amount)}</strong>
+                </li>
+              ))}
+            </ul>
+            <div className="assistant-actions">
+              <Button disabled={busy} onClick={() => decide(true)}>
+                Confirm and save
+              </Button>
+              <Button
+                variant="outline"
+                disabled={busy || conversation.status === "executing"}
+                onClick={() => decide(false)}
+              >
+                Cancel
+              </Button>
+            </div>
+          </section>
+        )}
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -247,14 +258,20 @@ export function Assistant({
               value={message}
               maxLength={2000}
               rows={3}
-              disabled={busy || pending || enabled !== true}
+              disabled={busy || composerLocked || enabled !== true}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="What would you like to keep track of?"
+              placeholder={
+                conversation?.status === "pending"
+                  ? "Change this preview, e.g. Actually Rahul paid"
+                  : "Try: split 500 equally"
+              }
             />
           </label>
           <Button
             type="submit"
-            disabled={busy || pending || enabled !== true || !message.trim()}
+            disabled={
+              busy || composerLocked || enabled !== true || !message.trim()
+            }
           >
             Send message
           </Button>
