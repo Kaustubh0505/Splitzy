@@ -1,6 +1,20 @@
+import {
+  getTracing,
+  recordTraceOutput,
+  traceSpan,
+  annotateTrace,
+  withoutAutomaticTracing,
+} from "./tracing";
+import { queryLedger } from "../../../packages/application/src/query-service";
+import {
+  expenseIntentSchema,
+  expenseToIntent,
+  mergeExpenseIntent,
+  resolveExpenseIntent,
+} from "./expense-intent";
 import { mcpCall } from "../../mcp-server/src/client";
 import { changeExpense, recordSettlement } from "@splitzy/application";
-import { wireSchema, systemPrompt } from "./interpretation";
+import { wireSchema, systemPrompt, PROMPT_VERSION } from "./interpretation";
 import {
   draftSchema,
   mergeDraft,
@@ -24,6 +38,11 @@ import type { Express } from "express";
 import { rateLimit } from "express-rate-limit";
 
 export const decisionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("draft_expense"),
+    followUp: z.boolean(),
+    draft: expenseIntentSchema,
+  }),
   z.object({
     action: z.literal("clarify"),
     question: z.string().min(1).max(500),
@@ -51,81 +70,101 @@ export type Planner = (
   messages: { role: string; content: string }[],
   options?: { deadline?: number; usage?: (usage: unknown) => void },
 ) => Promise<unknown>;
+export function groqModel() {
+  return !process.env.GROQ_MODEL ||
+    process.env.GROQ_MODEL === "llama-3.3-70b-versatile"
+    ? "openai/gpt-oss-20b"
+    : process.env.GROQ_MODEL;
+}
 export function groqPlanner(): Planner | undefined {
   const key = process.env.GROQ_API_KEY?.trim();
   if (!key) return;
-  return async (messages, options) => {
-    try {
-      const response = await fetch(
-        "https://api.groq.com/openai/v1/chat/completions",
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${key}`,
-            "Content-Type": "application/json",
-          },
-          signal: AbortSignal.timeout(
-            Math.max(1, (options?.deadline ?? Date.now() + 20000) - Date.now()),
-          ),
-          body: JSON.stringify({
-            model:
-              !process.env.GROQ_MODEL ||
-              process.env.GROQ_MODEL === "llama-3.3-70b-versatile"
-                ? "openai/gpt-oss-20b"
-                : process.env.GROQ_MODEL,
-            temperature: 0,
-            max_completion_tokens: 1600,
-            response_format: {
-              type: "json_schema",
-              json_schema: {
-                name: "splitzy_decision",
-                strict: true,
-                schema: z.toJSONSchema(wireSchema),
+  return async (messages, options) =>
+    traceSpan(
+      "groq.attempt",
+      async () => {
+        try {
+          const response = await fetch(
+            "https://api.groq.com/openai/v1/chat/completions",
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${key}`,
+                "Content-Type": "application/json",
               },
+              signal: AbortSignal.timeout(
+                Math.max(
+                  1,
+                  (options?.deadline ?? Date.now() + 20000) - Date.now(),
+                ),
+              ),
+              body: JSON.stringify({
+                model: groqModel(),
+                temperature: 0,
+                max_completion_tokens: 1600,
+                response_format: {
+                  type: "json_schema",
+                  json_schema: {
+                    name: "splitzy_decision",
+                    strict: true,
+                    schema: z.toJSONSchema(wireSchema),
+                  },
+                },
+                messages,
+              }),
             },
-            messages,
-          }),
-        },
-      );
-      if (!response.ok) {
-        const message =
-          response.status === 429
-            ? "Groq rate limit reached. Wait a minute and try again."
-            : response.status === 401
-              ? "Groq rejected the API key. Check GROQ_API_KEY and restart."
-              : response.status === 404
-                ? "The configured Groq model is unavailable. Check GROQ_MODEL and restart."
-                : "Groq is temporarily unavailable. Try again.";
-        throw new AppError(503, message, "AI_UNAVAILABLE");
-      }
-      const body = (await response.json()) as any;
-      options?.usage?.(body.usage);
-      if (body.choices?.[0]?.finish_reason === "length")
-        throw new SyntaxError("Truncated model output");
-      const parsed = wireSchema.parse(
-        JSON.parse(body.choices[0].message.content),
-      ).decision;
-      return parsed.action === "create_expense"
-        ? {
-            action: parsed.action,
-            groupId: parsed.groupId,
-            expense: JSON.parse(parsed.expenseJson),
+          );
+          if (!response.ok) {
+            // A rejected generated JSON response is repairable; never retain provider output.
+            if (response.status === 400) {
+              const failure = (await response.json().catch(() => null)) as any;
+              if (failure?.error?.code === "json_validate_failed")
+                throw new SyntaxError(
+                  "Provider rejected the generated structured decision. Check schema and field constraints.",
+                );
+            }
+            const message =
+              response.status === 429
+                ? "Groq rate limit reached. Wait a minute and try again."
+                : response.status === 401
+                  ? "Groq rejected the API key. Check GROQ_API_KEY and restart."
+                  : response.status === 404
+                    ? "The configured Groq model is unavailable. Check GROQ_MODEL and restart."
+                    : "Groq is temporarily unavailable. Try again.";
+            throw Object.assign(new AppError(503, message, "AI_UNAVAILABLE"), {
+              providerStatus: response.status,
+            });
           }
-        : parsed;
-    } catch (error) {
-      if (
-        error instanceof AppError ||
-        error instanceof SyntaxError ||
-        error instanceof z.ZodError
-      )
-        throw error;
-      throw new AppError(
-        503,
-        "The AI provider is unavailable or returned an invalid response. Your ledger was not changed. Try again.",
-        "AI_UNAVAILABLE",
-      );
-    }
-  };
+          const body = (await response.json()) as any;
+          annotateTrace({
+            input_tokens: body.usage?.prompt_tokens,
+            output_tokens: body.usage?.completion_tokens,
+            total_tokens: body.usage?.total_tokens,
+          });
+          options?.usage?.(body.usage);
+          if (body.choices?.[0]?.finish_reason === "length")
+            throw new SyntaxError("Truncated model output");
+          const parsed = wireSchema.parse(
+            JSON.parse(body.choices[0].message.content),
+          ).decision;
+          return parsed;
+        } catch (error) {
+          if (
+            error instanceof AppError ||
+            error instanceof SyntaxError ||
+            error instanceof z.ZodError
+          )
+            throw error;
+          throw new AppError(
+            503,
+            "The AI provider is unavailable or returned an invalid response. Your ledger was not changed. Try again.",
+            "AI_UNAVAILABLE",
+          );
+        }
+      },
+      { messages },
+      { model: groqModel() },
+    );
 }
 const State = Annotation.Root({
   messages: Annotation<{ role: string; content: string }[]>(),
@@ -134,41 +173,76 @@ const State = Annotation.Root({
 export async function plan(
   planner: Planner,
   messages: { role: string; content: string }[],
+  validate?: (decision: Decision) => void,
+) {
+  return withoutAutomaticTracing(() =>
+    planInternal(planner, messages, validate),
+  );
+}
+async function planInternal(
+  planner: Planner,
+  messages: { role: string; content: string }[],
+  validate?: (decision: Decision) => void,
 ) {
   const deadline = Date.now() + 20000;
   const interpret = async (messages: { role: string; content: string }[]) => {
     try {
-      return decisionSchema.parse(await planner(messages, { deadline }));
+      annotateTrace({ attempt: 1 });
+      const raw = await planner(messages, { deadline });
+      const result = traceSpan(
+        "validation",
+        () => decisionSchema.parse(raw),
+        raw,
+      );
+      traceSpan("validation", () => validate?.(result));
+      annotateTrace({ action: result.action });
+      return result;
     } catch (error) {
       if (error instanceof AppError || Date.now() >= deadline) throw error;
-      return decisionSchema.parse(
+      annotateTrace({ attempt: 2, repair_count: 1 });
+      const repaired = decisionSchema.parse(
         await planner(
           [
             ...messages,
             {
               role: "system",
-              content:
-                "Your last decision was invalid. Return a complete valid decision matching the provided schema. Do not change user intent.",
+              content: `Your last decision was invalid: ${error instanceof Error ? error.message.slice(0, 1000) : "schema mismatch"}. Return a valid decision matching the schema without changing intent.`,
             },
           ],
           { deadline },
         ),
       );
+      traceSpan("validation", () => validate?.(repaired));
+      annotateTrace({ action: repaired.action });
+      return repaired;
     }
   };
   const graph = new StateGraph(State)
     .addNode("understand", async (state) => ({
-      decision: await interpret(state.messages),
+      decision: await traceSpan(
+        "interpretation",
+        () => interpret(state.messages),
+        { messages: state.messages },
+        { repair_count: 0 },
+      ),
     }))
     .addNode("validate", (state) => ({
-      decision: decisionSchema.parse(state.decision),
+      decision: traceSpan(
+        "validation",
+        () => decisionSchema.parse(state.decision),
+        state.decision,
+      ),
     }))
     .addEdge(START, "understand")
     .addEdge("understand", "validate")
     .addEdge("validate", END)
     .compile();
   try {
-    return (await graph.invoke({ messages }, { recursionLimit: 5 })).decision;
+    return (
+      await withoutAutomaticTracing(() =>
+        graph.invoke({ messages }, { recursionLimit: 5, callbacks: [] }),
+      )
+    ).decision;
   } catch (error) {
     if (error instanceof AppError) throw error;
     throw new AppError(
@@ -245,6 +319,7 @@ export function mountAssistant(app: Express, planner = groqPlanner()) {
             groupId: c.groupId,
             messages: c.messages,
             pending: c.pending,
+            expenseDraft: c.expenseDraft,
             status: c.status,
             version: c.version,
           }
@@ -262,230 +337,391 @@ export function mountAssistant(app: Express, planner = groqPlanner()) {
       groupId: c.groupId,
       messages: c.messages,
       pending: c.pending,
+      expenseDraft: c.expenseDraft,
       status: c.status,
       version: c.version,
     });
   });
-  app.post(base + "/conversations/:id/messages", async (req, res) => {
-    if (!planner)
-      throw new AppError(
-        503,
-        "Add GROQ_API_KEY to the root .env and restart to enable the assistant.",
-      );
-    const input = z
-        .object({
-          message: z.string().trim().min(1).max(2000),
-          version: z.number().int().nonnegative(),
-        })
-        .parse(req.body),
-      actor = res.locals.actor;
-    const c = await owned(actor, String(req.params.id), req.body.groupId);
-    if (c.version !== input.version || c.status !== "idle")
-      throw new AppError(
-        409,
-        "Review or cancel the pending expense first, or reload this conversation.",
-      );
-    if (c.messages.length >= 80)
-      throw new AppError(409, "Start a new conversation to continue.");
-    const ledger = await detail(actor, c.groupId);
-    const actorUser = await UserModel.findById(actor);
-    const timezone = timezoneOrDefault(actorUser?.timezone);
-    const messages = [...c.messages, { role: "user", content: input.message }];
-    const system = systemPrompt(
-      ledger,
-      actor,
-      timezone,
-      c.queryContext ?? [],
-      c.clarification ?? null,
-    );
-    const decision = await plan(planner, [
-      { role: "system", content: system },
-      ...messages
-        .slice(-20)
-        .map((m: any) => ({ role: m.role, content: m.content })),
-    ]);
-    let answer = "",
-      pending: any = null,
-      evidence: any = null,
-      queryContext: ReadQuery[] = c.queryContext ?? [],
-      clarification: any = null;
-    if (decision.action === "clarify") {
-      answer = decision.question;
-      clarification = c.clarification ?? null;
-    } else if (decision.action === "query") {
-      try {
-        const currentLedger = await detail(actor, c.groupId);
-        let drafts = decision.queries;
-        const saved = decision.followUp ? c.clarification : null;
-        if (saved?.drafts) {
-          drafts = saved.drafts.map((old: any, index: number) =>
-            decision.queries.length === 1
-              ? index === saved.failedIndex
-                ? mergeDraft(old, decision.queries[0])
-                : old
-              : mergeDraft(
-                  old,
-                  decision.queries[index] ??
-                    draftSchema.parse(
-                      Object.fromEntries(
-                        Object.keys(draftSchema.shape).map((key) => [
-                          key,
-                          key === "clear" ? [] : null,
-                        ]),
-                      ),
-                    ),
-                ),
-          );
-        }
-        clarification = {
-          drafts,
-          followUp: saved?.drafts ? saved.followUp : decision.followUp,
-          failedIndex: 0,
-          slots: [],
-        };
-        const queries = drafts.map((draft, index) => {
-          clarification.failedIndex = index;
-          const base = clarification.followUp
-            ? (queryContext[index] ?? queryContext[0])
-            : undefined;
-          return resolveQuery(
-            draft,
-            base,
-            actor,
-            currentLedger.members,
-            timezone,
-          );
-        });
-        const results = await Promise.all(
-          queries.map(async (q, index) => {
-            clarification.failedIndex = index;
-            return mcpCall<{ content: string; evidence: any }>(
-              { actor, groupId: c.groupId, scopes: ["read"] },
-              "query_ledger",
-              { groupId: c.groupId, query: q, timezone },
-            );
-          }),
-        );
-        queryContext = queries;
-        clarification = null;
-        answer = results.map((r) => r.content).join("\n\n");
-        evidence = results.map((r) => r.evidence);
-      } catch (error) {
-        if (error instanceof AppError) throw error;
-        if (clarification) clarification.slots = [(error as Error).message];
-        answer =
-          (error as Error).name === "ZodError"
-            ? "Those filters are not valid. Which member, date range, or amount did you mean?"
-            : (error as Error).message;
-      }
-    } else {
-      if (decision.groupId !== c.groupId)
-        throw new AppError(
-          403,
-          "This assistant works only in the open group. Open the other group to ask about it.",
-        );
-      const d = await detail(actor, c.groupId);
-      if (decision.action === "create_expense") {
-        if (d.group.archived)
-          throw new AppError(409, "Restore this group before adding expenses.");
-        let allocations;
-        try {
-          allocations = await mcpCall<{ userId: string; amount: number }[]>(
-            { actor, groupId: c.groupId, scopes: ["read"] },
-            "calculate_split",
-            { groupId: c.groupId, expense: decision.expense },
-          );
-        } catch {
+  app.post(base + "/conversations/:id/messages", async (req, res) =>
+    getTracing().turn(
+      false,
+      async () => {
+        if (!planner)
           throw new AppError(
-            422,
-            "The proposed shares are invalid. Restate the payer and participants; nothing was saved.",
+            503,
+            "Add GROQ_API_KEY to the root .env and restart to enable the assistant.",
           );
-        }
-        pending = {
-          id: randomUUID(),
-          groupId: decision.groupId,
-          groupName: d.group.name,
-          expense: decision.expense,
-          shares: allocations.map((a) => ({
-            name: d.members.find((m) => m.id === a.userId)?.name,
-            amount: a.amount,
-          })),
-          payer: d.members.find((m) => m.id === decision.expense.paidBy)?.name,
-          expiresAt: new Date(Date.now() + 10 * 60000).toISOString(),
-        };
-        answer = "Review this expense. Nothing has been saved yet.";
-      } else {
-        if (decision.from && decision.to && decision.from > decision.to)
-          throw new AppError(400, "The start date must precede the end date.");
-        const expenses = d.expenses.filter(
-          (e) =>
-            !e.reversed &&
-            (!decision.from || e.date >= decision.from) &&
-            (!decision.to || e.date <= decision.to) &&
-            (!decision.search ||
-              e.description
-                .toLowerCase()
-                .includes(decision.search.toLowerCase())),
+        const input = z
+            .object({
+              message: z.string().trim().min(1).max(2000),
+              version: z.number().int().nonnegative(),
+            })
+            .parse(req.body),
+          actor = res.locals.actor;
+        const c = await owned(actor, String(req.params.id), req.body.groupId);
+        if (
+          c.version !== input.version ||
+          !(
+            ["idle", "pending"].includes(c.status) &&
+            (c.status !== "pending" ||
+              !c.pending?.operation ||
+              c.pending.operation === "create_expense")
+          )
+        )
+          throw new AppError(
+            409,
+            "Review or cancel the pending expense first, or reload this conversation.",
+          );
+        if (c.messages.length >= 80)
+          throw new AppError(409, "Start a new conversation to continue.");
+        const ledger = await detail(actor, c.groupId);
+        const actorUser = await UserModel.findById(actor);
+        const timezone = timezoneOrDefault(actorUser?.timezone);
+        const messages = [
+          ...c.messages,
+          { role: "user", content: input.message },
+        ];
+        const currentDraft =
+          c.expenseDraft ??
+          (c.pending?.expense &&
+          (!c.pending.operation || c.pending.operation === "create_expense")
+            ? expenseToIntent(c.pending.expense)
+            : null);
+        const system = systemPrompt(
+          ledger,
+          actor,
+          timezone,
+          c.queryContext ?? [],
+          c.clarification ?? null,
+          new Date(),
+          currentDraft,
         );
-        answer =
-          decision.action === "balances"
-            ? `Current balances in ${d.group.name} (positive: owed to you; negative: you owe):\n` +
-              Object.entries(d.balances)
-                .map(
-                  ([uid, n]) =>
-                    `${d.members.find((m) => m.id === uid)?.name}: ${money(n)}`,
-                )
-                .join("\n")
-            : decision.action === "summary"
-              ? `${d.group.name}: ${expenses.length} matching expenses totaling ${money(expenses.reduce((sum, e) => sum + e.amount, 0))}.`
-              : `${expenses.length} matching expenses in ${d.group.name}:\n` +
-                expenses
-                  .slice(0, 30)
-                  .map(
-                    (e) => `${e.date} · ${e.description} · ${money(e.amount)}`,
-                  )
-                  .join("\n") +
-                (expenses.length > 30
-                  ? "\nShowing the first 30. Narrow your dates or search."
-                  : "");
-      }
-    }
-    const updated = await ConversationModel.findOneAndUpdate(
-      { _id: c._id, actorId: actor, version: input.version, status: "idle" },
-      {
-        $set: {
-          messages: [
-            ...messages,
-            {
-              role: "assistant",
-              content: answer,
-              ...(evidence ? { evidence } : {}),
-            },
+        let decision = await plan(
+          planner,
+          [
+            { role: "system", content: system },
+            ...messages
+              .slice(-20)
+              .map((m: any) => ({ role: m.role, content: m.content })),
           ],
-          queryContext,
-          clarification,
-          pending,
-          status: pending ? "pending" : "idle",
-          expiresAt: deadline(),
-        },
-        $inc: { version: 1 },
+          (candidate) => {
+            if (candidate.action !== "query") return;
+            for (const draft of candidate.queries) {
+              try {
+                const q = resolveQuery(
+                  draft,
+                  candidate.followUp ? c.queryContext?.[0] : undefined,
+                  actor,
+                  ledger.members,
+                  timezone,
+                );
+                queryLedger(ledger, q, timezone);
+              } catch (error) {
+                if (
+                  /Grouping is|Use a payer|Only current|Recorded payments support|Specify both|start date must/.test(
+                    (error as Error).message,
+                  )
+                )
+                  throw error;
+              }
+            }
+          },
+        );
+        let answer = "",
+          pending: any = c.pending ?? null,
+          expenseDraft: any = currentDraft,
+          defaulted: string[] = [],
+          evidence: any = null,
+          queryContext: ReadQuery[] = c.queryContext ?? [],
+          clarification: any = null;
+        if (decision.action === "draft_expense") {
+          if (c.pending && !decision.followUp)
+            throw new AppError(
+              409,
+              "Cancel the current preview before starting another expense.",
+            );
+          if (decision.followUp && !expenseDraft)
+            throw new AppError(
+              409,
+              "There is no unfinished expense to correct. Start a new expense.",
+            );
+          expenseDraft = mergeExpenseIntent(
+            decision.followUp ? expenseDraft : undefined,
+            decision.draft,
+          );
+          pending = null;
+          try {
+            const freshExpenseLedger = await detail(actor, c.groupId);
+            const resolved = traceSpan(
+              "resolution",
+              () =>
+                resolveExpenseIntent(
+                  expenseDraft,
+                  freshExpenseLedger,
+                  actor,
+                  timezone,
+                ),
+              expenseDraft,
+            );
+            defaulted = resolved.defaults;
+            expenseDraft.date = resolved.expense.date;
+            expenseDraft.period = null;
+            decision = {
+              action: "create_expense",
+              groupId: c.groupId,
+              expense: resolved.expense,
+            };
+          } catch (error) {
+            decision = {
+              action: "clarify",
+              question:
+                error instanceof z.ZodError
+                  ? "Those expense details are invalid. Check the amount, date and participants."
+                  : (error as Error).message,
+            };
+          }
+        }
+        if (decision.action === "clarify") {
+          if (
+            c.pending &&
+            !/^(yes|ok|okay|confirm|save)[.! ]*$/i.test(input.message)
+          )
+            pending = null;
+          const question = decision.question;
+          answer = traceSpan("render", () => question);
+          clarification = c.clarification ?? null;
+        } else if (decision.action === "query") {
+          try {
+            const currentLedger = await detail(actor, c.groupId);
+            let drafts = decision.queries;
+            const saved = decision.followUp ? c.clarification : null;
+            if (saved?.drafts) {
+              drafts = saved.drafts.map((old: any, index: number) =>
+                decision.queries.length === 1
+                  ? index === saved.failedIndex
+                    ? mergeDraft(old, decision.queries[0])
+                    : old
+                  : mergeDraft(
+                      old,
+                      decision.queries[index] ??
+                        draftSchema.parse(
+                          Object.fromEntries(
+                            Object.keys(draftSchema.shape).map((key) => [
+                              key,
+                              key === "clear" ? [] : null,
+                            ]),
+                          ),
+                        ),
+                    ),
+              );
+            }
+            clarification = {
+              drafts,
+              followUp: saved?.drafts ? saved.followUp : decision.followUp,
+              failedIndex: 0,
+              slots: [],
+            };
+            const queries = traceSpan(
+              "resolution",
+              () =>
+                drafts.map((draft, index) => {
+                  clarification.failedIndex = index;
+                  const base = clarification.followUp
+                    ? (queryContext[index] ?? queryContext[0])
+                    : undefined;
+                  return resolveQuery(
+                    draft,
+                    base,
+                    actor,
+                    currentLedger.members,
+                    timezone,
+                  );
+                }),
+              drafts,
+            );
+            const results = await Promise.all(
+              queries.map(async (q, index) => {
+                clarification.failedIndex = index;
+                return traceSpan(
+                  "mcp.call",
+                  () =>
+                    mcpCall<{ content: string; evidence: any }>(
+                      { actor, groupId: c.groupId, scopes: ["read"] },
+                      "query_ledger",
+                      { groupId: c.groupId, query: q, timezone },
+                    ),
+                  { query: q },
+                  { tool: "query_ledger" },
+                );
+              }),
+            );
+            annotateTrace({
+              matching_count: results.reduce(
+                (n, r) => n + (r.evidence?.matchingCount ?? 0),
+                0,
+              ),
+            });
+            queryContext = queries;
+            clarification = null;
+            answer = traceSpan(
+              "render",
+              () => results.map((r) => r.content).join("\n\n"),
+              results,
+            );
+            evidence = results.map((r) => r.evidence);
+          } catch (error) {
+            if (error instanceof AppError) throw error;
+            if (clarification) clarification.slots = [(error as Error).message];
+            answer =
+              (error as Error).name === "ZodError"
+                ? "Those filters are not valid. Which member, date range, or amount did you mean?"
+                : (error as Error).message;
+          }
+        } else {
+          if (decision.groupId !== c.groupId)
+            throw new AppError(
+              403,
+              "This assistant works only in the open group. Open the other group to ask about it.",
+            );
+          const d = await detail(actor, c.groupId);
+          if (decision.action === "create_expense") {
+            if (d.group.archived)
+              throw new AppError(
+                409,
+                "Restore this group before adding expenses.",
+              );
+            const expenseForSplit = decision.expense;
+            let allocations;
+            try {
+              allocations = await traceSpan(
+                "mcp.call",
+                () =>
+                  mcpCall<{ userId: string; amount: number }[]>(
+                    { actor, groupId: c.groupId, scopes: ["read"] },
+                    "calculate_split",
+                    { groupId: c.groupId, expense: expenseForSplit },
+                  ),
+                expenseForSplit,
+                { tool: "calculate_split" },
+              );
+            } catch {
+              throw new AppError(
+                422,
+                "The proposed shares are invalid. Restate the payer and participants; nothing was saved.",
+              );
+            }
+            pending = {
+              id: randomUUID(),
+              groupId: decision.groupId,
+              groupName: d.group.name,
+              expense: decision.expense,
+              shares: allocations.map((a) => ({
+                name: d.members.find((m) => m.id === a.userId)?.name,
+                amount: a.amount,
+              })),
+              payer: d.members.find((m) => m.id === decision.expense.paidBy)
+                ?.name,
+              defaults: defaulted,
+              expiresAt: new Date(Date.now() + 10 * 60000).toISOString(),
+            };
+            answer = traceSpan(
+              "render",
+              () => "Review this expense. Nothing has been saved yet.",
+              pending,
+              { default_count: defaulted.length },
+            );
+          } else {
+            if (decision.from && decision.to && decision.from > decision.to)
+              throw new AppError(
+                400,
+                "The start date must precede the end date.",
+              );
+            const expenses = d.expenses.filter(
+              (e) =>
+                !e.reversed &&
+                (!decision.from || e.date >= decision.from) &&
+                (!decision.to || e.date <= decision.to) &&
+                (!decision.search ||
+                  e.description
+                    .toLowerCase()
+                    .includes(decision.search.toLowerCase())),
+            );
+            answer =
+              decision.action === "balances"
+                ? `Current balances in ${d.group.name} (positive: owed to you; negative: you owe):\n` +
+                  Object.entries(d.balances)
+                    .map(
+                      ([uid, n]) =>
+                        `${d.members.find((m) => m.id === uid)?.name}: ${money(n)}`,
+                    )
+                    .join("\n")
+                : decision.action === "summary"
+                  ? `${d.group.name}: ${expenses.length} matching expenses totaling ${money(expenses.reduce((sum, e) => sum + e.amount, 0))}.`
+                  : `${expenses.length} matching expenses in ${d.group.name}:\n` +
+                    expenses
+                      .slice(0, 30)
+                      .map(
+                        (e) =>
+                          `${e.date} · ${e.description} · ${money(e.amount)}`,
+                      )
+                      .join("\n") +
+                    (expenses.length > 30
+                      ? "\nShowing the first 30. Narrow your dates or search."
+                      : "");
+          }
+        }
+        annotateTrace({ action: decision.action });
+        const updated = await ConversationModel.findOneAndUpdate(
+          {
+            _id: c._id,
+            actorId: actor,
+            version: input.version,
+            status: c.status,
+          },
+          {
+            $set: {
+              messages: [
+                ...messages,
+                {
+                  role: "assistant",
+                  content: answer,
+                  ...(evidence ? { evidence } : {}),
+                },
+              ],
+              queryContext,
+              expenseDraft,
+              clarification,
+              pending,
+              status: pending ? "pending" : "idle",
+              expiresAt: deadline(),
+            },
+            $inc: { version: 1 },
+          },
+          { new: true },
+        );
+        if (!updated)
+          throw new AppError(
+            409,
+            "Another request changed this conversation. Reload it.",
+          );
+        recordTraceOutput({ answer, pending });
+        res.json({
+          id: String(updated._id),
+          groupId: updated.groupId,
+          messages: updated.messages,
+          pending: updated.pending,
+          expenseDraft: updated.expenseDraft,
+          status: updated.status,
+          version: updated.version,
+        });
       },
-      { new: true },
-    );
-    if (!updated)
-      throw new AppError(
-        409,
-        "Another request changed this conversation. Reload it.",
-      );
-    res.json({
-      id: String(updated._id),
-      groupId: updated.groupId,
-      messages: updated.messages,
-      pending: updated.pending,
-      status: updated.status,
-      version: updated.version,
-    });
-  });
+      {
+        prompt_version: PROMPT_VERSION,
+        model: groqModel(),
+      },
+      { message: req.body?.message },
+    ),
+  );
   app.post(base + "/conversations/:id/decision", async (req, res) => {
     const input = z
         .object({ pendingId: z.uuid(), confirm: z.boolean() })
@@ -510,7 +746,7 @@ export function mountAssistant(app: Express, planner = groqPlanner()) {
       {
         $set: {
           status: input.confirm ? "executing" : "idle",
-          ...(!input.confirm ? { pending: null } : {}),
+          ...(!input.confirm ? { pending: null, expenseDraft: null } : {}),
         },
         $inc: { version: 1 },
       },
