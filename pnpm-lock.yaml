@@ -121,6 +121,9 @@ importers:
       jsonwebtoken:
         specifier: ^9.0.2
         version: 9.0.3
+      langsmith:
+        specifier: 0.11.8
+        version: 0.11.8
       mongoose:
         specifier: ^8.19.3
         version: 8.24.8(supports-color@8.1.1)
