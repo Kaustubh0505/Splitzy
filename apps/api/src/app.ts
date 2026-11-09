@@ -24,6 +24,7 @@ import {
 import {
   AppError,
   databaseReady,
+  McpTokenModel,
   UserModel,
   GroupModel,
   SessionModel,
@@ -261,6 +262,71 @@ export function createApp(
     res.json(plain(u));
   });
   app.use("/api/v1", auth);
+  app.post("/api/v1/mcp/tokens", async (req, res) => {
+    const data = z
+      .object({
+        name: z.string().trim().min(1).max(60),
+        scopes: z
+          .array(z.enum(["read", "write"]))
+          .min(1)
+          .max(2)
+          .default(["read"]),
+        days: z.number().int().min(1).max(30).default(7),
+      })
+      .parse(req.body ?? {});
+    if (!data.scopes.includes("read"))
+      throw new AppError(400, "Read scope is required.");
+    if (
+      (await McpTokenModel.countDocuments({
+        actorId: res.locals.actor,
+        revoked: false,
+        expiresAt: { $gt: new Date() },
+      })) >= 20
+    )
+      throw new AppError(
+        429,
+        "Revoke an unused MCP token before creating another.",
+      );
+    const token = "szm_" + randomBytes(32).toString("base64url");
+    const entry = await McpTokenModel.create({
+      actorId: res.locals.actor,
+      name: data.name,
+      scopes: data.scopes,
+      tokenHash: hash(token),
+      expiresAt: new Date(Date.now() + data.days * 86400000),
+    });
+    res.status(201).json({
+      id: String(entry._id),
+      token,
+      scopes: entry.scopes,
+      expiresAt: entry.expiresAt,
+    });
+  });
+  app.get("/api/v1/mcp/tokens", async (_req, res) =>
+    res.json(
+      (
+        await McpTokenModel.find({
+          actorId: res.locals.actor,
+          revoked: false,
+          expiresAt: { $gt: new Date() },
+        })
+      ).map((t) => ({
+        id: String(t._id),
+        name: t.name,
+        scopes: t.scopes,
+        expiresAt: t.expiresAt,
+      })),
+    ),
+  );
+  app.delete("/api/v1/mcp/tokens/:id", async (req, res) => {
+    const result = await McpTokenModel.updateOne(
+      { _id: id.parse(req.params.id), actorId: res.locals.actor },
+      { $set: { revoked: true } },
+    );
+    if (!result.matchedCount) throw new AppError(404, "Token not found.");
+    res.json({ revoked: true });
+  });
+
   mountAssistant(app, options.assistantPlanner);
   const actor = (res: Response) => res.locals.actor as string;
   const key = (req: Request) => req.header("Idempotency-Key") ?? "";
