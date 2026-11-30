@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
-import { api, json, money } from "@/lib/api";
+import { api, ApiError, json, money } from "@/lib/api";
+import { Mic, Square } from "lucide-react";
+import { canRecordVoice, recordVoice } from "@/lib/voice";
 import type { AnswerEvidence } from "@splitzy/contracts";
 import { Button } from "./ui/button";
 type Conversation = {
@@ -39,16 +41,24 @@ export function Assistant({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [enabled, setEnabled] = useState<boolean | null>(null);
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [voiceState, setVoiceState] = useState<
+    "idle" | "permission" | "recording" | "transcribing"
+  >("idle");
+  const voiceSession = useRef<AbortController | null>(null);
+  const stopMic = useRef<(() => void) | null>(null);
+  const voiceActive = voiceState !== "idle";
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      voiceSession.current?.abort();
     };
   }, []);
   useEffect(() => {
     let live = true;
-    api<{ enabled: boolean }>("/assistant/config")
+    api<{ enabled: boolean; voiceEnabled?: boolean }>("/assistant/config")
       .then((c) => {
         return api<Conversation | null>(
           "/assistant/latest?groupId=" + encodeURIComponent(groupId),
@@ -56,6 +66,7 @@ export function Assistant({
           if (live) {
             setConversation(value);
             setEnabled(c.enabled);
+            setVoiceEnabled(!!c.voiceEnabled && canRecordVoice());
           }
         });
       })
@@ -69,9 +80,8 @@ export function Assistant({
       live = false;
     };
   }, [groupId]);
-  async function send(e: React.FormEvent) {
-    e.preventDefault();
-    if (!message.trim() || busy) return;
+  async function send(text: string) {
+    if (!text.trim() || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -87,7 +97,7 @@ export function Assistant({
         `/assistant/conversations/${c.id}/messages`,
         {
           method: "POST",
-          body: json({ message, version: c.version, groupId }),
+          body: json({ message: text, version: c.version, groupId }),
         },
       );
       if (!mounted.current) return;
@@ -97,6 +107,67 @@ export function Assistant({
       if (mounted.current) setError((e as Error).message);
     } finally {
       if (mounted.current) setBusy(false);
+    }
+  }
+  function cancelVoice() {
+    voiceSession.current?.abort();
+    voiceSession.current = null;
+    stopMic.current = null;
+    setVoiceState("idle");
+  }
+  async function startVoice() {
+    if (voiceSession.current || busy || composerLocked) return;
+    const controller = new AbortController();
+    voiceSession.current = controller;
+    setVoiceState("permission");
+    setError("");
+    try {
+      const clip = await recordVoice(
+        controller.signal,
+        (stop) => {
+          stopMic.current = stop;
+          setVoiceState("recording");
+        },
+        () => setVoiceState("transcribing"),
+      );
+      controller.signal.throwIfAborted();
+      setVoiceState("transcribing");
+      const { text } = await api<{ text: string }>(
+        "/assistant/transcribe?groupId=" + encodeURIComponent(groupId),
+        {
+          method: "POST",
+          headers: { "Content-Type": "audio/wav" },
+          body: clip,
+          signal: controller.signal,
+        },
+      );
+      controller.signal.throwIfAborted();
+      if (message.trim()) {
+        const combined = message.trimEnd() + " " + text;
+        setMessage(combined);
+        if (combined.length > 2000)
+          setError("Shorten your message to 2,000 characters before sending.");
+      } else {
+        setMessage(text);
+        setVoiceState("idle");
+        await send(text);
+      }
+    } catch (error) {
+      if (!controller.signal.aborted && mounted.current) {
+        setError(
+          error instanceof DOMException && error.name === "NotAllowedError"
+            ? "Microphone access was denied. Allow microphone access or type your message."
+            : error instanceof ApiError
+              ? error.message
+              : "Could not capture speech. Try again or type your message.",
+        );
+      }
+    } finally {
+      if (mounted.current && voiceSession.current === controller) {
+        voiceSession.current = null;
+        stopMic.current = null;
+        setVoiceState("idle");
+      }
     }
   }
   async function decide(confirm: boolean) {
@@ -222,12 +293,17 @@ export function Assistant({
               ))}
             </ul>
             <div className="assistant-actions">
-              <Button disabled={busy} onClick={() => decide(true)}>
+              <Button
+                disabled={busy || voiceActive}
+                onClick={() => decide(true)}
+              >
                 Confirm and save
               </Button>
               <Button
                 variant="outline"
-                disabled={busy || conversation.status === "executing"}
+                disabled={
+                  busy || voiceActive || conversation.status === "executing"
+                }
                 onClick={() => decide(false)}
               >
                 Cancel
@@ -240,7 +316,7 @@ export function Assistant({
           {error}
         </p>
       )}
-      {busy && <p role="status">Working on your request…</p>}
+      {busy && <p role="status">Getting answer…</p>}
       {conversation?.status === "saved" ? (
         <Button
           onClick={() => {
@@ -251,14 +327,22 @@ export function Assistant({
           Start a new conversation
         </Button>
       ) : (
-        <form className="stack-form" onSubmit={send}>
+        <form
+          className="stack-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!voiceActive && message.length <= 2000) void send(message);
+          }}
+        >
           <label>
             Your message
             <textarea
               value={message}
               maxLength={2000}
               rows={3}
-              disabled={busy || composerLocked || enabled !== true}
+              disabled={
+                busy || voiceActive || composerLocked || enabled !== true
+              }
               onChange={(e) => setMessage(e.target.value)}
               placeholder={
                 conversation?.status === "pending"
@@ -267,14 +351,68 @@ export function Assistant({
               }
             />
           </label>
-          <Button
-            type="submit"
-            disabled={
-              busy || composerLocked || enabled !== true || !message.trim()
-            }
-          >
-            Send message
-          </Button>
+          {voiceEnabled && (
+            <p className="form-hint" id="voice-disclosure">
+              Voice recordings go to Cloudflare. Speaking into an empty message
+              sends the transcript to Groq automatically.
+            </p>
+          )}
+          <div className="assistant-actions">
+            <Button
+              type="submit"
+              disabled={
+                busy ||
+                voiceActive ||
+                composerLocked ||
+                enabled !== true ||
+                !message.trim() ||
+                message.length > 2000
+              }
+            >
+              Send message
+            </Button>
+            {voiceEnabled && (
+              <Button
+                type="button"
+                variant="outline"
+                aria-describedby="voice-disclosure"
+                disabled={
+                  busy ||
+                  composerLocked ||
+                  voiceState === "permission" ||
+                  voiceState === "transcribing"
+                }
+                onClick={() =>
+                  voiceState === "recording"
+                    ? stopMic.current?.()
+                    : void startVoice()
+                }
+              >
+                {voiceState === "recording" ? (
+                  <Square size={16} aria-hidden />
+                ) : (
+                  <Mic size={16} aria-hidden />
+                )}
+                {voiceState === "recording"
+                  ? "Stop recording"
+                  : "Record message"}
+              </Button>
+            )}
+            {voiceActive && (
+              <Button type="button" variant="ghost" onClick={cancelVoice}>
+                Cancel voice
+              </Button>
+            )}
+          </div>
+          {voiceActive && (
+            <p role="status">
+              {voiceState === "permission"
+                ? "Waiting for microphone permission…"
+                : voiceState === "recording"
+                  ? "Recording… up to 30 seconds"
+                  : "Transcribing…"}
+            </p>
+          )}
         </form>
       )}
     </div>

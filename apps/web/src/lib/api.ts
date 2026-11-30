@@ -20,7 +20,8 @@ export async function api<T = any>(
     !path.startsWith("/auth/")
       ? options.method + ":" + path + ":" + String(options.body ?? "")
       : undefined;
-  if (options.body) headers.set("Content-Type", "application/json");
+  if (options.body && !headers.has("Content-Type"))
+    headers.set("Content-Type", "application/json");
   if (
     options.method &&
     !["GET", "HEAD"].includes(options.method) &&
