@@ -1,3 +1,4 @@
+import { cloudflareVoice, mountVoice } from "./voice";
 import {
   getTracing,
   recordTraceOutput,
@@ -264,7 +265,11 @@ export function mountAssistant(app: Express, planner = groqPlanner()) {
       legacyHeaders: false,
     }),
   );
-  app.get(base + "/config", (_req, res) => res.json({ enabled: !!planner }));
+  const voice = planner ? cloudflareVoice() : undefined;
+  app.get(base + "/config", (_req, res) =>
+    res.json({ enabled: !!planner, voiceEnabled: !!voice }),
+  );
+  mountVoice(app, base, voice);
   async function owned(
     actor: string,
     conversationId: string,
