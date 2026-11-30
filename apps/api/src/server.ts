@@ -14,9 +14,9 @@ async function start() {
   const server = createApp(config.secret, config.origin, {
     demoMode: config.demoMode,
     google: config.google,
-  }).listen(config.port, "127.0.0.1", () =>
+  }).listen(config.port, config.host, () =>
     console.log(
-      `Splitzy API ready on http://127.0.0.1:${config.port} (${config.demoMode ? "local demo" : "configured database"})`,
+      `Splitzy API ready on http://${config.host}:${config.port} (${config.demoMode ? "local demo" : "configured database"})`,
     ),
   );
   let stopping = false;
@@ -40,7 +40,7 @@ async function start() {
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   server.on("error", () => {
-    console.error("The API could not start. Check that API_PORT is available.");
+    console.error("The API could not start. Check that the configured port is available.");
     void disconnect().finally(() => process.exit(1));
   });
 }

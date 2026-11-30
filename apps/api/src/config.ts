@@ -22,9 +22,9 @@ export function serverConfig(env: NodeJS.ProcessEnv = process.env) {
     throw new DatabaseSetupError(
       "DEMO_MODE=true is restricted to a local MongoDB database. Use DEMO_MODE=false for Atlas.",
     );
-  const port = Number(env.API_PORT ?? 4100);
+  const port = Number(env.PORT ?? env.API_PORT ?? 4100);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
-    throw new DatabaseSetupError("API_PORT must be a valid port number.");
+    throw new DatabaseSetupError("PORT or API_PORT must be a valid port number.");
   let origin: string;
   try {
     origin = normalizeAppOrigin(env.APP_ORIGIN ?? "http://localhost:3100");
@@ -35,6 +35,7 @@ export function serverConfig(env: NodeJS.ProcessEnv = process.env) {
     uri,
     secret,
     port,
+    host: env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1",
     origin,
     demoMode: mode === "true",
     google: googleConfig(env, origin),
