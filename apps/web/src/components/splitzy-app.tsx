@@ -1,6 +1,12 @@
 "use client";
 import { Assistant } from "./assistant";
-import { GoogleSignIn, AccountSettings, googleMessages } from "./google-auth";
+import {
+  GoogleSignIn,
+  GooglePasswordConfirmation,
+  AccountSettings,
+  googleMessages,
+  googleConfirmationStatus,
+} from "./google-auth";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -106,6 +112,7 @@ function Auth({
   googleEnabled = false,
   returnTo = "/",
   oauthMessage = "",
+  googleConfirmation = false,
   onSignedIn,
 }: {
   mode?: "login" | "register";
@@ -113,6 +120,7 @@ function Auth({
   googleEnabled?: boolean;
   returnTo?: string;
   oauthMessage?: string;
+  googleConfirmation?: boolean;
   onSignedIn: (user: User, demo?: boolean) => Promise<void>;
 }) {
   const [registering, setRegistering] = useState(mode === "register"),
@@ -171,115 +179,133 @@ function Auth({
         </Link>
         <div className="auth-form-wrap">
           <h1>
-            {registering ? "Make room for good company." : "Welcome back."}
+            {googleConfirmation
+              ? "Confirm your account"
+              : registering
+                ? "Make room for good company."
+                : "Welcome back."}
           </h1>
-          <p className="auth-intro">
-            {registering
-              ? "An account for every adventure you share."
-              : "Your people. Your plans. Everything accounted for."}
-          </p>
-          {oauthMessage && (
-            <p role="alert" className="form-error oauth-message">
-              {oauthMessage}
+          {!googleConfirmation && (
+            <p className="auth-intro">
+              {registering
+                ? "An account for every adventure you share."
+                : "Your people. Your plans. Everything accounted for."}
             </p>
           )}
-          {googleEnabled && <GoogleSignIn returnTo={returnTo} />}
-          <form onSubmit={handleSubmit(submit)} className="stack-form">
-            {registering && (
-              <label>
-                Your name
-                <input
-                  autoComplete="name"
-                  placeholder="Kaustubh"
-                  {...register("name", {
-                    required: registering ? "Enter your name." : false,
-                    minLength: 2,
-                  })}
-                />
-                {errors.name && (
-                  <span className="field-error">
-                    Enter at least two characters.
-                  </span>
-                )}
-              </label>
-            )}
-            <label>
-              Email address
-              <input
-                type="email"
-                autoComplete="email"
-                placeholder="you@example.com"
-                {...register("email", {
-                  required: "Enter your email address.",
-                })}
-              />
-              {errors.email && (
-                <span className="field-error">{errors.email.message}</span>
-              )}
-            </label>
-            <label>
-              Password
-              <input
-                type="password"
-                autoComplete={registering ? "new-password" : "current-password"}
-                placeholder={
-                  registering ? "At least 10 characters" : "Your password"
-                }
-                {...register("password", {
-                  required: "Enter your password.",
-                  minLength: registering
-                    ? { value: 10, message: "Use at least 10 characters." }
-                    : undefined,
-                  maxLength: 72,
-                })}
-              />
-              {errors.password && (
-                <span className="field-error">
-                  {errors.password.message ?? "Use at most 72 characters."}
-                </span>
-              )}
-            </label>
-            {error && (
-              <p className="form-error" role="alert">
-                {error}
-              </p>
-            )}
-            <Button className="full-width" disabled={busy}>
-              {busy
-                ? "One moment…"
-                : registering
-                  ? "Create account"
-                  : "Sign in"}
-              <ArrowRight size={17} />
-            </Button>
-          </form>
-          <p className="auth-switch">
-            {registering ? "Already part of the group?" : "New around here?"}{" "}
-            <button
-              onClick={() => {
-                setRegistering(!registering);
-                setError("");
-              }}
-            >
-              {registering ? "Sign in" : "Create an account"}
-            </button>
-          </p>
-          {demoEnabled && (
+          {googleConfirmation ? (
+            <GooglePasswordConfirmation />
+          ) : (
             <>
-              <div className="demo-separator">
-                <span>Just taking a look?</span>
-              </div>
-              <Button
-                variant="outline"
-                className="full-width"
-                onClick={demo}
-                disabled={busy}
-              >
-                Explore the demo <ArrowRight size={16} />
-              </Button>
-              <p className="demo-note">
-                Synthetic trip data. No real money involved.
+              {oauthMessage && (
+                <p role="alert" className="form-error oauth-message">
+                  {oauthMessage}
+                </p>
+              )}
+              {googleEnabled && (
+                <GoogleSignIn returnTo={returnTo} registering={registering} />
+              )}
+              <form onSubmit={handleSubmit(submit)} className="stack-form">
+                {registering && (
+                  <label>
+                    Your name
+                    <input
+                      autoComplete="name"
+                      placeholder="Kaustubh"
+                      {...register("name", {
+                        required: registering ? "Enter your name." : false,
+                        minLength: 2,
+                      })}
+                    />
+                    {errors.name && (
+                      <span className="field-error">
+                        Enter at least two characters.
+                      </span>
+                    )}
+                  </label>
+                )}
+                <label>
+                  Email address
+                  <input
+                    type="email"
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    {...register("email", {
+                      required: "Enter your email address.",
+                    })}
+                  />
+                  {errors.email && (
+                    <span className="field-error">{errors.email.message}</span>
+                  )}
+                </label>
+                <label>
+                  Password
+                  <input
+                    type="password"
+                    autoComplete={
+                      registering ? "new-password" : "current-password"
+                    }
+                    placeholder={
+                      registering ? "At least 10 characters" : "Your password"
+                    }
+                    {...register("password", {
+                      required: "Enter your password.",
+                      minLength: registering
+                        ? { value: 10, message: "Use at least 10 characters." }
+                        : undefined,
+                      maxLength: 72,
+                    })}
+                  />
+                  {errors.password && (
+                    <span className="field-error">
+                      {errors.password.message ?? "Use at most 72 characters."}
+                    </span>
+                  )}
+                </label>
+                {error && (
+                  <p className="form-error" role="alert">
+                    {error}
+                  </p>
+                )}
+                <Button className="full-width" disabled={busy}>
+                  {busy
+                    ? "One moment…"
+                    : registering
+                      ? "Create account"
+                      : "Sign in"}
+                  <ArrowRight size={17} />
+                </Button>
+              </form>
+              <p className="auth-switch">
+                {registering
+                  ? "Already part of the group?"
+                  : "New around here?"}{" "}
+                <button
+                  onClick={() => {
+                    setRegistering(!registering);
+                    setError("");
+                  }}
+                >
+                  {registering ? "Sign in" : "Create an account"}
+                </button>
               </p>
+              {demoEnabled && (
+                <>
+                  <div className="demo-separator">
+                    <span>Just taking a look?</span>
+                  </div>
+                  <Button
+                    variant="outline"
+                    className="full-width"
+                    onClick={demo}
+                    disabled={busy}
+                  >
+                    Explore the demo <ArrowRight size={16} />
+                  </Button>
+                  <p className="demo-note">
+                    Synthetic trip data. No real money involved.
+                  </p>
+                </>
+              )}
             </>
           )}
         </div>
@@ -342,6 +368,7 @@ export function SplitzyApp({
   const [demoEnabled, setDemoEnabled] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false),
     [oauthMessage, setOauthMessage] = useState("");
+  const [googleConfirmation, setGoogleConfirmation] = useState(false);
   const authReturnTo = joinToken
     ? "/join?token=" + encodeURIComponent(joinToken)
     : groupId
@@ -409,6 +436,10 @@ export function SplitzyApp({
     const url = new URL(window.location.href),
       status = url.searchParams.get("oauth");
     if (!status) return;
+    if (status === googleConfirmationStatus) {
+      setGoogleConfirmation(true);
+      return;
+    }
     if (status === "google_linked") {
       setNotice("Google connected. Your account and expenses stay together.");
       setModal({ kind: "account" });
@@ -424,6 +455,13 @@ export function SplitzyApp({
     );
   }, []);
   useEffect(() => {
+    if (
+      new URL(window.location.href).searchParams.get("oauth") ===
+      googleConfirmationStatus
+    ) {
+      setLoading(false);
+      return;
+    }
     let live = true;
     api<User>("/auth/me")
       .then(async (u) => {
@@ -567,6 +605,7 @@ export function SplitzyApp({
         googleEnabled={googleEnabled}
         returnTo={authReturnTo}
         oauthMessage={oauthMessage}
+        googleConfirmation={googleConfirmation}
         onSignedIn={signedIn}
       />
     );

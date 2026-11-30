@@ -1,9 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { AuthProviders, User } from "@splitzy/contracts";
-import { api, json } from "@/lib/api";
+import { api, ApiError, json } from "@/lib/api";
 import { McpTokens } from "./mcp-tokens";
 import { Button } from "./ui/button";
+
+export const googleConfirmationStatus = "google_confirm_existing";
 
 export const googleMessages: Record<string, string> = {
   google_disabled:
@@ -52,12 +54,16 @@ export function GoogleMark() {
     </svg>
   );
 }
-async function startGoogle(returnTo: string, password?: string) {
+async function startGoogle(
+  returnTo: string,
+  password?: string,
+  entryPath?: "/register" | "/login",
+) {
   const result = await api<{ authorizationUrl: string }>(
     password === undefined ? "/auth/google/start" : "/auth/google/link",
     {
       method: "POST",
-      body: json({ returnTo, ...(password === undefined ? {} : { password }) }),
+      body: json({ returnTo, password, entryPath }),
     },
   );
   const destination = new URL(result.authorizationUrl);
@@ -70,14 +76,24 @@ async function startGoogle(returnTo: string, password?: string) {
     );
   window.location.assign(destination.href);
 }
-export function GoogleSignIn({ returnTo }: { returnTo: string }) {
+export function GoogleSignIn({
+  returnTo,
+  registering,
+}: {
+  returnTo: string;
+  registering: boolean;
+}) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function signIn() {
     setBusy(true);
     setError("");
     try {
-      await startGoogle(returnTo);
+      await startGoogle(
+        returnTo,
+        undefined,
+        registering ? "/register" : "/login",
+      );
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
@@ -106,6 +122,88 @@ export function GoogleSignIn({ returnTo }: { returnTo: string }) {
     </div>
   );
 }
+export function GooglePasswordConfirmation() {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [restart, setRestart] = useState(false);
+
+  async function complete(confirm: boolean) {
+    setBusy(true);
+    setError("");
+    try {
+      if (confirm) {
+        const result = await api<{ returnTo: string }>(
+          "/auth/google/confirm-existing",
+          {
+            method: "POST",
+            body: json({ password }),
+          },
+          false,
+        );
+        window.location.replace(result.returnTo);
+      } else {
+        await api("/auth/google/cancel-existing", { method: "POST" }, false);
+        const url = new URL(window.location.href);
+        url.searchParams.delete("oauth");
+        window.location.replace(url.href);
+      }
+    } catch (reason) {
+      setError((reason as Error).message);
+      if (reason instanceof ApiError && [409, 410].includes(reason.status))
+        setRestart(true);
+      setBusy(false);
+    } finally {
+      setPassword("");
+    }
+  }
+
+  return (
+    <form
+      className="stack-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy && !restart) void complete(true);
+      }}
+    >
+      <p className="form-hint">
+        This email already has a Splitzy account. Confirm your password to
+        connect Google and open your account.
+      </p>
+      {!restart && (
+        <label>
+          Confirm your Splitzy password
+          <input
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            maxLength={72}
+            required
+            disabled={busy}
+          />
+        </label>
+      )}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      {!restart && (
+        <Button disabled={busy || !password}>Connect Google and sign in</Button>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        disabled={busy}
+        onClick={() => void complete(false)}
+      >
+        {restart ? "Back to sign-in" : "Cancel"}
+      </Button>
+    </form>
+  );
+}
+
 export function AccountSettings({
   user,
   googleEnabled,
