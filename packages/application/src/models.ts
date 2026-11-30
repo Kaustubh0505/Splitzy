@@ -118,8 +118,22 @@ export const OAuthAttemptModel = model(
     origin: str,
     returnTo: str,
     intent: str,
+    entryPath: String,
     actorId: String,
     sessionFamily: String,
+    expiresAt: Date,
+  },
+  [{ fields: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } }],
+);
+export const GoogleConfirmationModel = model(
+  "GoogleConfirmation",
+  {
+    tokenHash: { ...str, unique: true },
+    origin: str,
+    actorId: str,
+    email: str,
+    googleSub: str,
+    returnTo: str,
     expiresAt: Date,
   },
   [{ fields: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } }],
@@ -166,6 +180,7 @@ export const models = [
   InviteModel,
   SessionModel,
   OAuthAttemptModel,
+  GoogleConfirmationModel,
   ConversationModel,
 ];
 export function plain(doc: any): any {

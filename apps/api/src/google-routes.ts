@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
   AppError,
   OAuthAttemptModel,
+  GoogleConfirmationModel,
   UserModel,
   SessionModel,
   hash,
@@ -56,6 +57,8 @@ export function safeGoogleReturnPath(value: unknown): string {
 }
 const cookieName = (stateHash: string) =>
   "splitzy_google_" + stateHash.slice(0, 24);
+const confirmationCookie = "splitzy_google_confirm";
+const confirmationRequired = "google_confirm_existing";
 const random = () => randomBytes(32).toString("base64url");
 type Dependencies = {
   origin: string;
@@ -113,6 +116,7 @@ export function mountGoogleAuth(app: Express, deps: Dependencies) {
     const body = z
       .object({
         returnTo: z.unknown().optional(),
+        entryPath: z.enum(["/login", "/register"]).optional(),
         password: z.string().max(72).optional(),
       })
       .parse(req.body ?? {});
@@ -160,6 +164,7 @@ export function mountGoogleAuth(app: Express, deps: Dependencies) {
       origin,
       returnTo,
       intent,
+      entryPath: body.entryPath,
       actorId,
       sessionFamily: family,
       expiresAt: new Date(Date.now() + 10 * 60 * 1000),
@@ -173,6 +178,86 @@ export function mountGoogleAuth(app: Express, deps: Dependencies) {
   app.post("/api/v1/auth/google/link", limit, deps.auth, (req, res) =>
     begin(req, res, "link"),
   );
+  function confirmationFilter(req: Parameters<RequestHandler>[0]) {
+    const origin = req.get("Origin");
+    if (!origin || !configured().config.callbacks.has(origin))
+      throw new AppError(403, "Open Splitzy to continue Google sign-in.");
+    const token = req.cookies[confirmationCookie];
+    if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token))
+      return null;
+    return { tokenHash: hash(token), origin, expiresAt: { $gt: new Date() } };
+  }
+
+  app.post("/api/v1/auth/google/confirm-existing", limit, async (req, res) => {
+    const filter = confirmationFilter(req);
+    const expired = () =>
+      new AppError(
+        410,
+        "This confirmation expired or was already used. Start Google sign-in again.",
+      );
+    const conflict = () =>
+      new AppError(
+        409,
+        "A Google account is already connected. Start Google sign-in again.",
+      );
+    const { password } = z
+      .object({ password: z.string().min(1).max(72) })
+      .parse(req.body ?? {});
+    const challenge = filter && (await GoogleConfirmationModel.findOne(filter));
+    if (!challenge) throw expired();
+
+    const actor = await UserModel.findOne({
+      _id: challenge.actorId,
+      email: challenge.email,
+    }).select("+passwordHash +googleSub");
+    if (!actor?.passwordHash) throw expired();
+    if (actor.googleSub) throw conflict();
+    if (!(await bcrypt.compare(password, actor.passwordHash)))
+      throw new AppError(401, "That Splitzy password is incorrect. Try again.");
+
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const consumed = await GoogleConfirmationModel.findOneAndDelete(
+          {
+            ...filter,
+            _id: challenge._id,
+            expiresAt: { $gt: new Date() },
+          },
+          { session },
+        );
+        if (!consumed) throw expired();
+        const linked = await UserModel.updateOne(
+          {
+            _id: actor._id,
+            email: challenge.email,
+            passwordHash: actor.passwordHash,
+            googleSub: { $exists: false },
+          },
+          { $set: { googleSub: challenge.googleSub } },
+          { session },
+        );
+        if (!linked.matchedCount) throw conflict();
+      });
+    } catch (error) {
+      if ((error as { code?: number }).code === 11000) throw conflict();
+      throw error;
+    } finally {
+      await session.endSession();
+    }
+
+    res.clearCookie(confirmationCookie, cookie);
+    await deps.issue(res, String(actor._id));
+    res.json({ returnTo: challenge.returnTo });
+  });
+
+  app.post("/api/v1/auth/google/cancel-existing", limit, async (req, res) => {
+    const filter = confirmationFilter(req);
+    if (filter) await GoogleConfirmationModel.deleteOne(filter);
+    res.clearCookie(confirmationCookie, cookie);
+    res.sendStatus(204);
+  });
+
   app.get("/api/v1/auth/google/callback", limit, async (req, res) => {
     res.setHeader("Referrer-Policy", "no-referrer");
     let target = deps.origin + "/login";
@@ -223,11 +308,44 @@ export function mountGoogleAuth(app: Express, deps: Dependencies) {
         nonceHash: flow.nonceHash,
         redirectUri: flow.redirectUri,
       });
-      const userId = await resolveGoogleUser(
-        identity,
-        flow,
-        req.cookies.splitzy_refresh,
-      );
+      let userId: string;
+      try {
+        userId = await resolveGoogleUser(
+          identity,
+          flow,
+          req.cookies.splitzy_refresh,
+        );
+      } catch (error) {
+        if (
+          !(error instanceof GoogleAuthError) ||
+          error.code !== "google_account_exists" ||
+          flow.intent !== "signin"
+        )
+          throw error;
+        const actor = await UserModel.findOne({
+          email: identity.email,
+          passwordHash: { $type: "string" },
+          googleSub: { $exists: false },
+        });
+        if (!actor) throw new GoogleAuthError("google_link_conflict");
+
+        const token = random();
+        await GoogleConfirmationModel.create({
+          tokenHash: hash(token),
+          actorId: String(actor._id),
+          email: identity.email,
+          googleSub: identity.sub,
+          origin: flow.origin,
+          returnTo: flow.returnTo,
+          expiresAt: new Date(Date.now() + cookie.maxAge),
+        });
+        res.cookie(confirmationCookie, token, cookie);
+        target =
+          flow.origin +
+          (flow.entryPath === "/register" ? "/register" : "/login");
+        finish(confirmationRequired);
+        return;
+      }
       if (flow.intent === "link") {
         finish("google_linked");
         return;

@@ -18,6 +18,7 @@ import {
   UserModel,
   SessionModel,
   OAuthAttemptModel,
+  GoogleConfirmationModel,
   hash,
   plain,
 } from "../packages/application/src/index";
@@ -84,11 +85,12 @@ async function start(
   origin = "http://localhost:3100",
   link = false,
   password = "CorrectHorse123!",
+  entryPath?: "/login" | "/register",
 ) {
   const response = await a
     .post("/api/v1/auth/google/" + (link ? "link" : "start"))
     .set("Origin", origin)
-    .send({ returnTo, ...(link ? { password } : {}) });
+    .send({ returnTo, entryPath, ...(link ? { password } : {}) });
   expect(response.status).toBe(200);
   const url = new URL(response.body.authorizationUrl);
   const cookie = (response.headers["set-cookie"] as unknown as string[])
@@ -110,6 +112,34 @@ async function register(a: ReturnType<typeof agent>, email = identity.email) {
   expect(r.status).toBe(201);
   return r.body.id as string;
 }
+const confirmPath = "/api/v1/auth/google/confirm-existing";
+const testOrigin = "http://localhost:3100";
+const correctPassword = "CorrectHorse123!";
+const confirm = (a: ReturnType<typeof agent>, password = correctPassword) =>
+  a.post(confirmPath).set("Origin", testOrigin).send({ password });
+
+async function collision(
+  a: ReturnType<typeof agent>,
+  returnTo = "/",
+  entryPath?: "/login" | "/register",
+) {
+  const flow = await start(
+    a,
+    returnTo,
+    testOrigin,
+    false,
+    correctPassword,
+    entryPath,
+  );
+  const response = await callback(a, flow.state);
+  expect(response.headers.location).toBe(
+    testOrigin + (entryPath ?? "/login") + "?oauth=google_confirm_existing",
+  );
+  return (response.headers["set-cookie"] as unknown as string[])
+    .find((c) => c.startsWith("splitzy_google_confirm="))!
+    .split(";")[0];
+}
+
 describe("Google OAuth routes and account identity", () => {
   it("starts a browser-bound PKCE request with only basic identity scopes", async () => {
     const a = agent(),
@@ -173,13 +203,147 @@ describe("Google OAuth routes and account identity", () => {
     await a.post("/api/v1/auth/logout");
     const flow = await start(a);
     const r = await callback(a, flow.state);
-    expect(r.headers.location).toContain("oauth=google_account_exists");
+    expect(r.headers.location).toBe(
+      "http://localhost:3100/login?oauth=google_confirm_existing",
+    );
     expect(await UserModel.countDocuments({})).toBe(1);
     expect(
       (await UserModel.findById(id).select("+googleSub")).googleSub,
     ).toBeUndefined();
     expect((await a.get("/api/v1/auth/me")).status).toBe(401);
   });
+  it.each(["/login", "/register"] as const)(
+    "opens the original account from %s after password confirmation",
+    async (entryPath) => {
+      const owner = agent();
+      const id = await register(owner);
+      const group = await owner
+        .post("/api/v1/groups")
+        .set("Idempotency-Key", crypto.randomUUID())
+        .send({ name: "Existing trip" });
+      expect(group.status).toBe(201);
+      const groupPath = `/api/v1/groups/${group.body.id}`;
+      const expense = await owner
+        .post(groupPath + "/expenses")
+        .set("Idempotency-Key", crypto.randomUUID())
+        .send({
+          description: "Dinner",
+          amount: 50000,
+          paidBy: id,
+          date: "2026-11-30",
+          category: "Food",
+          parts: [
+            {
+              label: "Dinner",
+              amount: 50000,
+              splitType: "EQUAL",
+              participants: [id],
+            },
+          ],
+        });
+      expect(expense.status).toBe(201);
+      const originalLedger = (await owner.get(groupPath)).body;
+      const browser = agent();
+      const destination =
+        entryPath === "/register" ? "/join?token=" + "a".repeat(64) : "/";
+      const cookie = await collision(browser, destination, entryPath);
+      expect((await confirm(agent())).status).toBe(410);
+      expect((await confirm(browser, "wrong")).status).toBe(401);
+      expect((await browser.get("/api/v1/auth/me")).status).toBe(401);
+      expect((await confirm(browser)).body).toEqual({ returnTo: destination });
+      expect((await browser.get("/api/v1/auth/me")).body.id).toBe(id);
+      expect((await browser.get("/api/v1/groups")).body).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: group.body.id }),
+        ]),
+      );
+      const ledger = await browser.get(groupPath);
+      expect(ledger.status).toBe(200);
+      expect(ledger.body.expenses).toEqual(originalLedger.expenses);
+      expect(ledger.body.balances).toEqual(originalLedger.balances);
+      expect(
+        (
+          await request(app)
+            .post(confirmPath)
+            .set("Origin", testOrigin)
+            .set("Cookie", cookie)
+            .send({ password: correctPassword })
+        ).status,
+      ).toBe(410);
+      const repeat = agent();
+      const flow = await start(repeat);
+      expect((await callback(repeat, flow.state)).headers.location).toBe(
+        testOrigin + "/",
+      );
+      expect((await repeat.get("/api/v1/auth/me")).body.id).toBe(id);
+      expect(await UserModel.countDocuments()).toBe(1);
+    },
+  );
+
+  it.each(["expiry", "cancel"] as const)(
+    "rejects the browser challenge after %s",
+    async (reason) => {
+      const id = await register(agent());
+      const browser = agent();
+      const cookie = await collision(browser);
+      if (reason === "expiry")
+        await GoogleConfirmationModel.updateOne(
+          { actorId: id },
+          { $set: { expiresAt: new Date(0) } },
+        );
+      else
+        expect(
+          (
+            await browser
+              .post("/api/v1/auth/google/cancel-existing")
+              .set("Origin", testOrigin)
+          ).status,
+        ).toBe(204);
+      expect(
+        (
+          await request(app)
+            .post(confirmPath)
+            .set("Origin", testOrigin)
+            .set("Cookie", cookie)
+            .send({ password: correctPassword })
+        ).status,
+      ).toBe(410);
+      expect(
+        (await UserModel.findById(id).select("+googleSub")).googleSub,
+      ).toBeUndefined();
+    },
+  );
+
+  it("rejects origin mismatches and lets only one concurrent confirmation succeed", async () => {
+    await register(agent());
+    const cookie = await collision(agent());
+    const submit = (origin = testOrigin) =>
+      request(app)
+        .post(confirmPath)
+        .set("Origin", origin)
+        .set("Cookie", cookie)
+        .send({ password: correctPassword });
+    expect((await submit("http://127.0.0.1:3100")).status).toBe(410);
+    const results = await Promise.all([submit(), submit()]);
+    expect(results.filter((r) => r.status === 200)).toHaveLength(1);
+    expect([409, 410]).toContain(results.find((r) => r.status !== 200)?.status);
+  });
+
+  it("preserves a different Google identity connected after the challenge started", async () => {
+    const id = await register(agent());
+    const browser = agent();
+    await collision(browser);
+    await UserModel.updateOne(
+      { _id: id },
+      { $set: { googleSub: "different-subject" } },
+    );
+    expect((await confirm(browser)).status).toBe(409);
+    expect((await browser.get("/api/v1/auth/me")).status).toBe(401);
+    expect((await UserModel.findById(id).select("+googleSub")).googleSub).toBe(
+      "different-subject",
+    );
+  });
+
   it("requires password confirmation before linking and preserves user/group identity", async () => {
     const a = agent();
     const id = await register(a);
