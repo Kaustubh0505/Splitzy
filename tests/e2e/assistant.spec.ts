@@ -277,6 +277,7 @@ test("switching groups restores scoped history and ignores a delayed old respons
   await page.getByRole("button", { name: "Ask Splitzy" }).click();
   await expect.poll(() => started).toBe(true);
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Ask Splitzy" })).toBeFocused();
   if (await nav.isVisible()) await nav.click();
   await page.locator(".group-link").filter({ hasText: "Beta" }).click();
   await expect(
@@ -284,6 +285,7 @@ test("switching groups restores scoped history and ignores a delayed old respons
   ).toBeVisible();
   await page.getByRole("button", { name: "Ask Splitzy" }).click();
   await expect(page.getByText("Beta history", { exact: true })).toBeVisible();
+  await expect(page.locator(".assistant-message[data-arrived]")).toHaveCount(0);
   release();
   await expect(
     page.getByRole("heading", { name: "Ask Splitzy · Beta" }),

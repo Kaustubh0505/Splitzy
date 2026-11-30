@@ -120,6 +120,7 @@ async function record(page: Page) {
   await page.getByRole("button", { name: "Record message" }).click();
   const stop = page.getByRole("button", { name: "Stop recording" });
   await expect(stop).toBeEnabled();
+  await expect(stop.locator(".recording-indicator")).toBeVisible();
   // Capture enough real synthetic audio frames for the browser codec to emit a clip.
   await page.waitForTimeout(350);
   await stop.click();
@@ -156,6 +157,7 @@ test("cancel and a late response after changing groups never submit", async ({
   expect(uploads).toHaveLength(0);
   await record(page);
   await expect.poll(() => uploads.length).toBe(1);
+  await expect(page.locator(".recording-indicator")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.goto("/groups/" + groups[1].id);
   await page.getByRole("button", { name: "Ask Splitzy" }).click();

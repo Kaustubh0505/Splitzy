@@ -26,10 +26,25 @@ test("registered group workflow, keyboard dialog and split preview", async ({
   await page.getByLabel("What was it for?").fill("Dinner");
   await page.getByLabel("Amount (₹)", { exact: true }).fill("100.01");
   await expect(page.getByText("Shares add up")).toBeVisible();
-  await page
-    .getByRole("button", { name: "Add expense", exact: true })
-    .last()
-    .click();
+  const save = page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Add expense", exact: true });
+  await page.route(
+    "**/api/v1/groups/*/expenses",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { message: "Try saving again." } },
+      }),
+    { times: 1 },
+  );
+  await save.click();
+  await expect(page.getByRole("alert")).toHaveText("Try saving again.");
+  await expect(page.getByLabel("What was it for?")).toHaveValue("Dinner");
+  await expect(page.locator(".expense-saved-check")).toHaveCount(0);
+  await save.click();
+  await expect(page.locator(".expense-saved-check")).toBeVisible();
+  await expect(page.locator(".toast")).toContainText("₹100.01");
   await expect(
     page.getByRole("button", { name: "Dinner Food", exact: true }),
   ).toBeVisible();
@@ -58,6 +73,10 @@ test("demo ledger renders at the target viewport and honors reduced motion", asy
       fullPage: true,
     });
   }
+  await expect(page.locator(".auth-main .brand-symbol svg").first()).toHaveCSS(
+    "animation-name",
+    "none",
+  );
   await page.getByRole("button", { name: "Explore the demo" }).click();
   await expect(
     page.getByRole("heading", { name: "Goa getaway", exact: true }),
