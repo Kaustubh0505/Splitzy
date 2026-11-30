@@ -130,7 +130,7 @@ test("Google sign-in navigates in the same window and preserves an invitation", 
   expect(submissions).toEqual([
     {
       path: "/api/v1/auth/google/start",
-      body: { returnTo: "/join?token=" + token },
+      body: { returnTo: "/join?token=" + token, entryPath: "/login" },
     },
   ]);
 });
@@ -327,4 +327,50 @@ test("account settings creates scoped MCP tokens once and revokes them", async (
     page.getByRole("button", { name: "Revoke", exact: true }),
   ).toHaveCount(0);
   expect(revoked).toBe(true);
+});
+
+for (const path of ["/login", "/register"]) {
+  test(`matching Google email returns to the existing dashboard from ${path}`, async ({
+    page,
+  }) => {
+    const options = { signedIn: false };
+    await mockApp(page, options);
+    await page.route(
+      "**/api/v1/auth/google/confirm-existing",
+      async (route) => {
+        if (route.request().postDataJSON().password === "wrong")
+          return route.fulfill({
+            status: 401,
+            json: { error: { message: "That Splitzy password is incorrect." } },
+          });
+        options.signedIn = true;
+        return route.fulfill({ json: { returnTo: "/" } });
+      },
+    );
+    await page.goto(path + "?oauth=google_confirm_existing");
+    const password = page.getByLabel("Confirm your Splitzy password");
+    await password.fill("wrong");
+    await password.press("Enter");
+    await expect(page.locator("main").getByRole("alert")).toContainText(
+      "password is incorrect",
+    );
+    await password.fill("CorrectHorse123!");
+    await password.press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Good things, shared." }),
+    ).toBeVisible();
+  });
+}
+
+test("canceling password confirmation returns to regular sign-in", async ({
+  page,
+}) => {
+  await mockApp(page);
+  await page.route("**/api/v1/auth/google/cancel-existing", (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await page.goto("/login?oauth=google_confirm_existing");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByLabel("Email address")).toBeVisible();
+  await expect(page).not.toHaveURL(/oauth=/);
 });

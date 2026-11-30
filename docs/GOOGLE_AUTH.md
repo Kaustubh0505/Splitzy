@@ -39,7 +39,7 @@ Use a regular Chrome window with cookies enabled, not an embedded preview browse
 2. For an existing password account, sign in using its password. Open **Account settings** from your name in the navigation, enter your Splitzy password, then choose **Connect Google**. Select a Google account with the same email. Confirm that Google shows as connected and the existing groups remain. Sign out and verify Google sign-in.
 3. Repeat from `127.0.0.1:3100`. Check cancellation and an invitation or group-detail return destination.
 
-An email collision asks you to sign in with your password and link explicitly. Linking requires the same active session at the callback; signing out or changing accounts invalidates it. Refresh rotation within the same session remains supported. Google-only accounts have no password. Provider unlinking and password reset are outside this implementation.
+When Continue with Google matches an unlinked password account, Splitzy asks for the existing password on the Sign in or Sign up screen. The browser-bound confirmation expires after ten minutes. Successful confirmation connects Google to the existing user and opens the original destination. Linking from Account settings requires the same active session at the callback. Refresh rotation within that session remains supported. Google-only accounts have no password. Provider unlinking and password reset are outside this implementation.
 
 A `redirect_uri_mismatch` means the exact callback used is missing from Google Cloud. An unavailable button means configuration is incomplete or the app has not restarted. Access-denied screens may require adding your Google account as a test user. Expired or browser-mismatched attempts require starting again in the original browser; attempts expire after ten minutes and cannot be replayed.
 
@@ -47,6 +47,8 @@ A `redirect_uri_mismatch` means the exact callback used is missing from Google C
 
 - `POST /api/v1/auth/google/start`: origin-checked authorization URL.
 - `POST /api/v1/auth/google/link`: authenticated, password-confirmed linking URL.
+- `POST /api/v1/auth/google/confirm-existing`: verifies the existing password, links Google, and signs in.
+- `POST /api/v1/auth/google/cancel-existing`: invalidates the pending browser confirmation.
 - `GET /api/v1/auth/google/callback`: consumes the browser-bound attempt and redirects safely.
 - `GET /api/v1/auth/providers`: authenticated password/Google booleans.
 
