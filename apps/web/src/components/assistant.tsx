@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useState, useRef } from "react";
+import { useContext, useEffect, useState, useRef } from "react";
 import { api, ApiError, json, money } from "@/lib/api";
 import { Mic, Square } from "lucide-react";
 import { canRecordVoice, recordVoice } from "@/lib/voice";
 import type { AnswerEvidence } from "@splitzy/contracts";
+import { DialogOpenContext } from "./ui/dialog";
 import { Button } from "./ui/button";
 type Conversation = {
   id: string;
@@ -32,7 +33,7 @@ export function Assistant({
   groupId,
   onViewEvidence,
 }: {
-  onSaved: (operation?: string) => Promise<void>;
+  onSaved: (operation: string | undefined, amount: number) => Promise<void>;
   groupId: string;
   onViewEvidence: (e: AnswerEvidence) => void;
 }) {
@@ -48,14 +49,19 @@ export function Assistant({
   const voiceSession = useRef<AbortController | null>(null);
   const stopMic = useRef<(() => void) | null>(null);
   const voiceActive = voiceState !== "idle";
+  const [arrival, setArrival] = useState<{
+    first: number;
+    preview?: string;
+  } | null>(null);
+  const open = useContext(DialogOpenContext);
   const mounted = useRef(true);
   useEffect(() => {
-    mounted.current = true;
+    mounted.current = open;
     return () => {
       mounted.current = false;
       voiceSession.current?.abort();
     };
-  }, []);
+  }, [open]);
   useEffect(() => {
     let live = true;
     api<{ enabled: boolean; voiceEnabled?: boolean }>("/assistant/config")
@@ -101,6 +107,11 @@ export function Assistant({
         },
       );
       if (!mounted.current) return;
+      setArrival({
+        first: c.messages.length,
+        preview:
+          next.pending?.id !== c.pending?.id ? next.pending?.id : undefined,
+      });
       setConversation(next);
       setMessage("");
     } catch (e) {
@@ -179,13 +190,17 @@ export function Assistant({
         method: "POST",
         body: json({ pendingId: conversation.pending.id, confirm, groupId }),
       });
-      setConversation(
-        await api<Conversation>(
-          `/assistant/conversations/${conversation.id}?groupId=${groupId}`,
-        ),
+      const updated = await api<Conversation>(
+        `/assistant/conversations/${conversation.id}?groupId=${groupId}`,
       );
-      if (confirm && mounted.current)
-        await onSaved(conversation.pending.operation);
+      if (!mounted.current) return;
+      setArrival({ first: conversation.messages.length });
+      setConversation(updated);
+      if (confirm)
+        await onSaved(
+          conversation.pending.operation,
+          conversation.pending.expense.amount,
+        );
     } catch (e) {
       if (mounted.current) setError((e as Error).message);
     } finally {
@@ -221,7 +236,11 @@ export function Assistant({
           </div>
         )}
         {conversation?.messages.map((m, i) => (
-          <div key={i} className={"assistant-message " + m.role}>
+          <div
+            key={i}
+            className={"assistant-message " + m.role}
+            data-arrived={(!!arrival && i >= arrival.first) || undefined}
+          >
             <strong>{m.role === "user" ? "You" : "Splitzy"}</strong>
             <p>{m.content}</p>
             {m.evidence
@@ -247,7 +266,14 @@ export function Assistant({
       </div>
       {["pending", "executing"].includes(conversation?.status ?? "") &&
         conversation?.pending && (
-          <section className="assistant-review" aria-label="Review expense">
+          <section
+            key={conversation.pending.id}
+            data-arrived={
+              arrival?.preview === conversation.pending.id || undefined
+            }
+            className="assistant-review"
+            aria-label="Review expense"
+          >
             <span className="eyebrow">
               {conversation.pending.operation === "reverse_expense"
                 ? "REVIEW EXPENSE REVERSAL"
@@ -320,6 +346,7 @@ export function Assistant({
       {conversation?.status === "saved" ? (
         <Button
           onClick={() => {
+            setArrival(null);
             setConversation(null);
             setError("");
           }}
@@ -389,7 +416,9 @@ export function Assistant({
                 }
               >
                 {voiceState === "recording" ? (
-                  <Square size={16} aria-hidden />
+                  <span className="recording-indicator" aria-hidden="true">
+                    <Square size={16} />
+                  </span>
                 ) : (
                   <Mic size={16} aria-hidden />
                 )}

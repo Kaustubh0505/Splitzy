@@ -126,6 +126,17 @@ function Auth({
   const [registering, setRegistering] = useState(mode === "register"),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [showBrandMotion, setShowBrandMotion] = useState(false);
+  useEffect(() => {
+    try {
+      if (!sessionStorage.getItem("splitzy:auth-intro")) {
+        sessionStorage.setItem("splitzy:auth-intro", "1");
+        setShowBrandMotion(true);
+      }
+    } catch {
+      // The auth form also works when browser storage is unavailable.
+    }
+  }, []);
   const {
     register,
     handleSubmit,
@@ -172,7 +183,10 @@ function Auth({
     }
   }
   return (
-    <main className="auth-layout">
+    <main
+      className="auth-layout"
+      data-brand-intro={showBrandMotion || undefined}
+    >
       <section className="auth-main">
         <Link href="/" aria-label="Splitzy home">
           <Brand />
@@ -380,10 +394,15 @@ export function SplitzyApp({
     [loading, setLoading] = useState(true),
     [groupLoading, setGroupLoading] = useState(false),
     [error, setError] = useState(""),
-    [notice, setNotice] = useState(""),
+    [notice, setNotice] = useState<{
+      message: string;
+      expenseAmount?: number;
+      id: number;
+    } | null>(null),
     [tab, setTab] = useState("Expenses"),
     [nav, setNav] = useState(initialNav),
     [mobile, setMobile] = useState(false),
+    [narrow, setNarrow] = useState(false),
     [modal, setModal] = useState<Modal>(null),
     [search, setSearch] = useState(""),
     [category, setCategory] = useState("All categories"),
@@ -392,6 +411,10 @@ export function SplitzyApp({
     [toDate, setToDate] = useState(""),
     [filters, setFilters] = useState(false),
     [actionBusy, setActionBusy] = useState(false);
+  const noticeSequence = useRef(0);
+  const notify = useCallback((message: string, expenseAmount?: number) => {
+    setNotice({ message, expenseAmount, id: ++noticeSequence.current });
+  }, []);
   const [evidenceFilter, setEvidenceFilter] = useState<ReadQuery | null>(null);
   useEffect(() => {
     setEvidenceFilter(null);
@@ -441,7 +464,7 @@ export function SplitzyApp({
       return;
     }
     if (status === "google_linked") {
-      setNotice("Google connected. Your account and expenses stay together.");
+      notify("Google connected. Your account and expenses stay together.");
       setModal({ kind: "account" });
     } else if (Object.hasOwn(googleMessages, status)) {
       setOauthMessage(googleMessages[status]);
@@ -453,7 +476,7 @@ export function SplitzyApp({
       "",
       url.pathname + url.search + url.hash,
     );
-  }, []);
+  }, [notify]);
   useEffect(() => {
     if (
       new URL(window.location.href).searchParams.get("oauth") ===
@@ -490,14 +513,16 @@ export function SplitzyApp({
   }, [user, groupId, loadDetail]);
   useEffect(() => {
     if (!notice) return;
-    const id = setTimeout(() => setNotice(""), 6000);
+    const id = setTimeout(() => setNotice(null), 6000);
     return () => clearTimeout(id);
   }, [notice]);
   useEffect(() => {
     const media = window.matchMedia("(max-width:760px)");
     const resize = () => {
+      setNarrow(media.matches);
       if (!media.matches) setMobile(false);
     };
+    resize();
     media.addEventListener("change", resize);
     return () => media.removeEventListener("change", resize);
   }, []);
@@ -538,14 +563,14 @@ export function SplitzyApp({
       });
     };
   }, [mobile]);
-  const refresh = async (message?: string) => {
+  const refresh = async (message?: string, expenseAmount?: number) => {
+    if (message) notify(message, expenseAmount);
     await Promise.all([loadGroups(), loadDetail()]);
-    if (message) setNotice(message);
   };
   const close = () => setModal(null);
-  const saved = async (message: string) => {
+  const saved = async (message: string, expenseAmount?: number) => {
     close();
-    await refresh(message);
+    await refresh(message, expenseAmount);
   };
   async function action(fn: () => Promise<unknown>, message: string) {
     setActionBusy(true);
@@ -651,14 +676,18 @@ export function SplitzyApp({
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      {mobile && (
-        <button
-          className="sidebar-scrim"
-          aria-label="Close navigation"
-          onClick={() => setMobile(false)}
-        />
-      )}
-      <aside className={"sidebar" + (mobile ? " sidebar-open" : "")}>
+      <button
+        className="sidebar-scrim"
+        data-open={mobile}
+        aria-hidden={!mobile}
+        tabIndex={-1}
+        aria-label="Close navigation"
+        onClick={() => setMobile(false)}
+      />
+      <aside
+        inert={narrow && !mobile}
+        className={"sidebar" + (mobile ? " sidebar-open" : "")}
+      >
         <div className="sidebar-brand">
           <Link href="/" aria-label="Splitzy home">
             <Brand />
@@ -839,7 +868,7 @@ export function SplitzyApp({
             </div>
           )}
           {joinToken ? (
-            <section className="join-panel">
+            <section className="join-panel motion-view">
               <LinkIcon size={30} />
               <h1>You’re invited.</h1>
               <p>
@@ -869,8 +898,8 @@ export function SplitzyApp({
               <Link href="/">Back to your groups</Link>
             </section>
           ) : groupId ? (
-            detail ? (
-              <>
+            detail?.group.id === groupId ? (
+              <div className="motion-view" key={groupId}>
                 <section className="group-header">
                   <div>
                     <div className="title-with-action">
@@ -984,7 +1013,7 @@ export function SplitzyApp({
                   )}
                 </nav>
                 <div className="group-body">
-                  <section className="ledger-panel">
+                  <section className="ledger-panel motion-tab" key={tab}>
                     {tab === "Expenses" ? (
                       <>
                         <div className="ledger-toolbar">
@@ -1438,7 +1467,7 @@ export function SplitzyApp({
                   <span>Every expense, accounted for.</span>
                   <span>INR · Indian rupee</span>
                 </footer>
-              </>
+              </div>
             ) : (
               <div className="empty-state">
                 {groupLoading ? (
@@ -1458,7 +1487,7 @@ export function SplitzyApp({
               </div>
             )
           ) : (
-            <>
+            <div className="motion-view" key={nav}>
               <section className="overview-header">
                 <div>
                   <h1>
@@ -1552,7 +1581,7 @@ export function SplitzyApp({
                   </span>
                 </p>
               </div>
-            </>
+            </div>
           )}
         </main>
       </div>
@@ -1584,11 +1613,34 @@ export function SplitzyApp({
           }
           role="status"
         >
-          <Check size={18} />
-          <span>{notice}</span>
+          {notice.expenseAmount !== undefined ? (
+            <svg
+              key={notice.id}
+              className="expense-saved-check"
+              aria-hidden="true"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="m5 12 4 4L19 6" pathLength="1" />
+            </svg>
+          ) : (
+            <Check size={18} aria-hidden="true" />
+          )}
+          <span>
+            {notice.expenseAmount !== undefined && (
+              <strong>{money(notice.expenseAmount)} · </strong>
+            )}
+            {notice.message}
+          </span>
           <button
             aria-label="Dismiss notification"
-            onClick={() => setNotice("")}
+            onClick={() => setNotice(null)}
           >
             <X size={15} />
           </button>
@@ -1615,7 +1667,7 @@ export function SplitzyApp({
             <Assistant
               key={groupId}
               groupId={groupId}
-              onSaved={(operation) =>
+              onSaved={(operation, amount) =>
                 refresh(
                   operation === "record_settlement"
                     ? "Payment recorded."
@@ -1624,6 +1676,11 @@ export function SplitzyApp({
                       : operation === "update_expense"
                         ? "Expense updated."
                         : "Expense saved.",
+                  !operation ||
+                    operation === "create_expense" ||
+                    operation === "update_expense"
+                    ? amount
+                    : undefined,
                 )
               }
               onViewEvidence={(e) => {
@@ -1655,7 +1712,7 @@ export function SplitzyApp({
               close();
               await loadGroups();
               openGroup(id);
-              setNotice("Your group is ready. Invite your people.");
+              notify("Your group is ready. Invite your people.");
             }}
           />
         )}
@@ -1719,11 +1776,12 @@ export function SplitzyApp({
             user={user}
             expense={modal.expense}
             onCancel={close}
-            onSaved={() => {
+            onSaved={(amount) => {
               void saved(
                 modal.expense
                   ? "Expense updated."
                   : "Expense added. Everyone’s share is ready.",
+                amount,
               );
             }}
           />

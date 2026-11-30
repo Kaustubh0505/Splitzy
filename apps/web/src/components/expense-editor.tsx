@@ -36,7 +36,7 @@ export function ExpenseEditor({
   detail: GroupDetail;
   user: User;
   expense?: Expense;
-  onSaved: () => void;
+  onSaved: (amount: number) => void;
   onCancel: () => void;
 }) {
   const active = detail.members.filter((m) =>
@@ -127,7 +127,7 @@ export function ExpenseEditor({
           ),
         },
       );
-      onSaved();
+      onSaved(data.amount);
     } catch (e) {
       setError((e as Error).message);
     } finally {
