@@ -33,3 +33,13 @@ Validated query context and unresolved clarification drafts persist separately f
 Financial replies use deterministic templates and attach optional `evidence` to assistant messages, retaining `role`/`content` compatibility. Evidence contains the resolved query, group/timezone, full match count and aggregate total, up to 30 source expense IDs/rows and a truncation flag. **View matching expenses** opens those same-group filters in the existing ledger. Group boundaries, expense previews and approval remain unchanged. Old conversations default to empty query context.
 
 See `scripts/evals/README.md` for the 120-question synthetic benchmark and explicit live runner. `.data/evals` reports remain local. Neither a model change nor mocked tests establish a live accuracy percentage; the 95% target is gated on the held-out results.
+
+## Voice messages
+
+Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in the private root `.env` alongside the assistant's Groq configuration. Use Cloudflare's Workers AI API token template scoped to your account, then restart the API. [Cloudflare setup](https://developers.cloudflare.com/workers-ai/get-started/rest-api/)
+
+In a group chat on HTTPS or localhost, choose **Record message**, allow microphone access, speak in English, and choose **Stop recording**. Capture stops after 30 seconds. An empty composer sends the transcript automatically. An existing draft receives the transcript for editing. Expense previews still require confirmation. Canceling or closing the chat discards an in-flight voice input.
+
+The API passes the clip to Cloudflare Whisper Large V3 Turbo in memory. Splitzy stores no audio and sends no audio to LangSmith. A submitted transcript follows the same conversation storage and tracing settings as typed text. If voice is unavailable, typing still works.
+
+For a live check, use ten short clips with fictional names and amounts in a test group. Measure stop-to-transcript at the transcription response and stop-to-preview when the review appears. Compare amounts and payers with the spoken commands and cancel the previews.
