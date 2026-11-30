@@ -194,12 +194,27 @@
       {
         "name": "state-duration",
         "value": "160ms",
-        "purpose": "Button and navigation state changes."
+        "purpose": "Navigation state changes."
       },
       {
-        "name": "entry-duration",
+        "name": "motion-press",
+        "value": "100ms",
+        "purpose": "Button press and dialog exit."
+      },
+      {
+        "name": "motion-feedback",
+        "value": "140ms",
+        "purpose": "Control feedback, group tabs and new chat content."
+      },
+      {
+        "name": "motion-signature",
+        "value": "260ms",
+        "purpose": "Authentication logo and confirmed expense checkmark."
+      },
+      {
+        "name": "motion-panel",
         "value": "180ms",
-        "purpose": "Dialog entry and mobile drawer."
+        "purpose": "Group and dashboard entrances, dialogs and the mobile drawer."
       },
       {
         "name": "reduced-motion",
@@ -237,7 +252,7 @@
       "refersTo": "button-primary",
       "description": "Implemented button primary variant.",
       "html": "<button class=\"ds-button-primary\">Add expense</button>",
-      "css": ".ds-button-primary{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:42px;padding:10px 17px;border-radius:8px;font:650 13px/1.4 \"Manrope Variable\",sans-serif;border:1px solid transparent;cursor:pointer;transition:background-color 160ms cubic-bezier(.16,1,.3,1),color 160ms cubic-bezier(.16,1,.3,1);background:var(--primary,#176551);color:#fff;}.ds-button-primary:hover:not(:disabled){background:var(--primary-hover,#104e3d);}.ds-button-primary:focus-visible{outline:2px solid var(--focus,#237a63);outline-offset:4px}.ds-button-primary:disabled{opacity:.48;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-button-primary{transition:none}}"
+      "css": ".ds-button-primary{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:42px;padding:10px 17px;border-radius:8px;font:650 13px/1.4 \"Manrope Variable\",sans-serif;border:1px solid transparent;cursor:pointer;transition:background-color 140ms cubic-bezier(.16,1,.3,1),color 140ms cubic-bezier(.16,1,.3,1),transform 100ms cubic-bezier(.16,1,.3,1);background:var(--primary,#176551);color:#fff;}.ds-button-primary:hover:not(:disabled){background:var(--primary-hover,#104e3d);}.ds-button-primary:focus-visible{outline:2px solid var(--focus,#237a63);outline-offset:4px}.ds-button-primary:disabled{opacity:.48;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-button-primary{transition:none}}"
     },
     {
       "name": "Outline Button",
@@ -245,7 +260,7 @@
       "refersTo": "button-outline",
       "description": "Implemented button outline variant.",
       "html": "<button class=\"ds-button-outline\">Invite friends</button>",
-      "css": ".ds-button-outline{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:42px;padding:10px 17px;border-radius:8px;font:650 13px/1.4 \"Manrope Variable\",sans-serif;border:1px solid transparent;cursor:pointer;transition:background-color 160ms cubic-bezier(.16,1,.3,1),color 160ms cubic-bezier(.16,1,.3,1);background:transparent;color:var(--primary,#176551);border-color:#a8b8ac;}.ds-button-outline:hover:not(:disabled){background:var(--soft,#e5ece3);border-color:var(--primary,#176551);}.ds-button-outline:focus-visible{outline:2px solid var(--focus,#237a63);outline-offset:4px}.ds-button-outline:disabled{opacity:.48;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-button-outline{transition:none}}"
+      "css": ".ds-button-outline{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:42px;padding:10px 17px;border-radius:8px;font:650 13px/1.4 \"Manrope Variable\",sans-serif;border:1px solid transparent;cursor:pointer;transition:background-color 140ms cubic-bezier(.16,1,.3,1),color 140ms cubic-bezier(.16,1,.3,1),transform 100ms cubic-bezier(.16,1,.3,1);background:transparent;color:var(--primary,#176551);border-color:#a8b8ac;}.ds-button-outline:hover:not(:disabled){background:var(--soft,#e5ece3);border-color:var(--primary,#176551);}.ds-button-outline:focus-visible{outline:2px solid var(--focus,#237a63);outline-offset:4px}.ds-button-outline:disabled{opacity:.48;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-button-outline{transition:none}}"
     },
     {
       "name": "Ghost Button",
@@ -253,7 +268,7 @@
       "refersTo": "button-ghost",
       "description": "Implemented button ghost variant.",
       "html": "<button class=\"ds-button-ghost\">Cancel</button>",
-      "css": ".ds-button-ghost{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:42px;padding:10px 17px;border-radius:8px;font:650 13px/1.4 \"Manrope Variable\",sans-serif;border:1px solid transparent;cursor:pointer;transition:background-color 160ms cubic-bezier(.16,1,.3,1),color 160ms cubic-bezier(.16,1,.3,1);background:transparent;color:var(--muted,#65716a);}.ds-button-ghost:hover:not(:disabled){background:var(--soft,#e5ece3);color:var(--foreground,#20332f);}.ds-button-ghost:focus-visible{outline:2px solid var(--focus,#237a63);outline-offset:4px}.ds-button-ghost:disabled{opacity:.48;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-button-ghost{transition:none}}"
+      "css": ".ds-button-ghost{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:42px;padding:10px 17px;border-radius:8px;font:650 13px/1.4 \"Manrope Variable\",sans-serif;border:1px solid transparent;cursor:pointer;transition:background-color 140ms cubic-bezier(.16,1,.3,1),color 140ms cubic-bezier(.16,1,.3,1),transform 100ms cubic-bezier(.16,1,.3,1);background:transparent;color:var(--muted,#65716a);}.ds-button-ghost:hover:not(:disabled){background:var(--soft,#e5ece3);color:var(--foreground,#20332f);}.ds-button-ghost:focus-visible{outline:2px solid var(--focus,#237a63);outline-offset:4px}.ds-button-ghost:disabled{opacity:.48;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-button-ghost{transition:none}}"
     },
     {
       "name": "Destructive Button",
@@ -261,7 +276,7 @@
       "refersTo": "button-danger",
       "description": "Implemented button danger variant.",
       "html": "<button class=\"ds-button-danger\">Reverse expense</button>",
-      "css": ".ds-button-danger{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:42px;padding:10px 17px;border-radius:8px;font:650 13px/1.4 \"Manrope Variable\",sans-serif;border:1px solid transparent;cursor:pointer;transition:background-color 160ms cubic-bezier(.16,1,.3,1),color 160ms cubic-bezier(.16,1,.3,1);background:var(--danger,#9f4038);color:#fff;}.ds-button-danger:focus-visible{outline:2px solid var(--focus,#237a63);outline-offset:4px}.ds-button-danger:disabled{opacity:.48;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-button-danger{transition:none}}"
+      "css": ".ds-button-danger{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:42px;padding:10px 17px;border-radius:8px;font:650 13px/1.4 \"Manrope Variable\",sans-serif;border:1px solid transparent;cursor:pointer;transition:background-color 140ms cubic-bezier(.16,1,.3,1),color 140ms cubic-bezier(.16,1,.3,1),transform 100ms cubic-bezier(.16,1,.3,1);background:var(--danger,#9f4038);color:#fff;}.ds-button-danger:focus-visible{outline:2px solid var(--focus,#237a63);outline-offset:4px}.ds-button-danger:disabled{opacity:.48;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-button-danger{transition:none}}"
     },
     {
       "name": "Labeled Field",

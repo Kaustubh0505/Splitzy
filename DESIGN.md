@@ -188,7 +188,9 @@ Sidebar items use 14px type at weight 600, rounded rows and a soft selected back
 
 Radix dialogs provide the modal structure and restore focus to the trigger or a connected fallback. Normal dialogs are at most 500px wide; wide dialogs at most 650px. The expense editor groups split parts in bordered subregions and displays per-person share previews on a pale sage ground.
 
-Button state changes use 160ms transitions with the source easing in the sidecar; drawer and dialog entry use 180ms. Dialog entry combines opacity with a six-pixel vertical movement. Reduced motion removes animations and transitions and disables smooth scrolling. The loading bar becomes static rather than hiding status.
+Controls respond to a press in 100ms. Dashboard and group entrances fade over 180ms, while changing a ledger tab takes 140ms. Searching, refreshing and restoring chat history keep existing records still. The mobile drawer slides over 180ms. Radix dialogs enter over 180ms and exit over 100ms.
+
+On the first authentication screen of a browser session, the two logo squares settle into position over 260ms. A confirmed expense save draws a checkmark over 260ms. The microphone ring pulses only during active capture. Reduced motion presents each final state immediately, with a static recording ring, checkmark and loading bar.
 
 ## Do's and Don'ts
 
