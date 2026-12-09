@@ -342,7 +342,15 @@ export function Assistant({
           {error}
         </p>
       )}
-      {busy && <p role="status">Getting answer…</p>}
+      {busy && (
+        <p role="status" className="assistant-busy">
+          Getting answer
+          <span aria-hidden="true" className="assistant-busy-dots">
+            …
+          </span>
+          <span className="sr-only">…</span>
+        </p>
+      )}
       {conversation?.status === "saved" ? (
         <Button
           onClick={() => {

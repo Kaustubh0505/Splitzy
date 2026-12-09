@@ -146,6 +146,7 @@ export function InviteForm({
       });
       onUpdated();
       setLink("");
+      setCopied(false);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -165,28 +166,34 @@ export function InviteForm({
         Each link works once and expires after seven days.
       </p>
       {link ? (
-        <div className="copy-link">
-          <input
-            aria-label="Invitation link"
-            value={link}
-            readOnly
-            onFocus={(e) => e.target.select()}
-          />
-          <Button
-            variant="outline"
-            aria-label="Copy invitation link"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(link);
-                setCopied(true);
-              } catch {
-                setError("Copy the selected link from the field.");
-              }
-            }}
-          >
-            {copied ? <Check size={16} /> : <Copy size={16} />}
-          </Button>
-        </div>
+        <>
+          <div className="copy-link">
+            <input
+              aria-label="Invitation link"
+              value={link}
+              readOnly
+              onFocus={(e) => e.target.select()}
+            />
+            <Button
+              variant="outline"
+              aria-label="Copy invitation link"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(link);
+                  setError("");
+                  setCopied(true);
+                } catch {
+                  setError("Copy the selected link from the field.");
+                }
+              }}
+            >
+              {copied ? <Check size={16} /> : <Copy size={16} />}
+            </Button>
+          </div>
+          <span className="copy-status" role="status">
+            {copied ? "Invitation link copied." : ""}
+          </span>
+        </>
       ) : (
         <Button onClick={generate} disabled={busy}>
           {busy ? "Creating…" : "Create invitation link"}
