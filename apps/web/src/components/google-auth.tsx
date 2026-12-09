@@ -1,4 +1,5 @@
 "use client";
+import { AppearanceSelector } from "./appearance";
 import { useEffect, useState } from "react";
 import type { AuthProviders, User } from "@splitzy/contracts";
 import { api, ApiError, json } from "@/lib/api";
@@ -244,6 +245,7 @@ export function AccountSettings({
   }
   return (
     <div className="stack-form">
+      <AppearanceSelector />
       <div className="account-identity">
         <strong>{user.name}</strong>
         <span>{user.email}</span>

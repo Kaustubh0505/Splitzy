@@ -1,4 +1,5 @@
 "use client";
+import { AppearanceSelector } from "./appearance";
 import { Assistant } from "./assistant";
 import {
   GoogleSignIn,
@@ -192,6 +193,7 @@ function Auth({
           <Brand />
         </Link>
         <div className="auth-form-wrap">
+          <AppearanceSelector />
           <h1>
             {googleConfirmation
               ? "Confirm your account"
@@ -1024,7 +1026,10 @@ export function SplitzyApp({
                             </span>
                           </div>
                           <div className="ledger-controls">
-                            <label className="search-field">
+                            <label
+                              className="search-field"
+                              data-active={!!search || undefined}
+                            >
                               <Search size={17} />
                               <input
                                 aria-label="Search expenses"
@@ -1035,6 +1040,9 @@ export function SplitzyApp({
                             </label>
                             <select
                               aria-label="Filter category"
+                              data-active={
+                                category !== "All categories" || undefined
+                              }
                               value={category}
                               onChange={(e) => setCategory(e.target.value)}
                             >
@@ -1047,6 +1055,12 @@ export function SplitzyApp({
                               variant="ghost"
                               size="icon"
                               aria-label="More filters"
+                              data-active={
+                                payer !== "Everyone" ||
+                                !!fromDate ||
+                                !!toDate ||
+                                undefined
+                              }
                               aria-expanded={filters}
                               onClick={() => setFilters(!filters)}
                             >
@@ -1630,7 +1644,7 @@ export function SplitzyApp({
               <path d="m5 12 4 4L19 6" pathLength="1" />
             </svg>
           ) : (
-            <Check size={18} aria-hidden="true" />
+            <Check className="notice-check" size={18} aria-hidden="true" />
           )}
           <span>
             {notice.expenseAmount !== undefined && (

@@ -262,6 +262,8 @@ test("Google sign-in supports keyboard use and reduced motion at narrow and tabl
     ).toBe(true);
     await page.getByRole("link", { name: "Splitzy home" }).focus();
     await page.keyboard.press("Tab");
+    await expect(page.getByLabel("Appearance")).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(button).toBeFocused();
   }
   await page.keyboard.press("Enter");

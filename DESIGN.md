@@ -204,3 +204,8 @@ On the first authentication screen of a browser session, the two logo squares se
 - **Don't** use floating-dialog shadows on ordinary ledger panels.
 - **Don't** replace the pinned warm-neutral, teal ledger identity on a new surface.
 - **Don't** treat illustrative financial data as real application state.
+
+
+## Appearance
+
+Splitzy uses cobalt actions and ink text in light and dark appearances. The appearance selector follows the device by default and stores an optional browser-local preference. Financial balances retain separate positive and negative colors.

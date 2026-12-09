@@ -8,22 +8,74 @@
   --radius-lg: 12px;
 }
 :root {
-  --background: #f6f5f1;
-  --surface: #fdfcf9;
-  --foreground: #20332f;
-  --muted: #65716a;
-  --primary: #176551;
-  --primary-hover: #104e3d;
-  --soft: #e5ece3;
-  --border: #dce0d8;
-  --danger: #9f4038;
-  --focus: #237a63;
+  --background: #f4f6fa;
+  --surface: #ffffff;
+  --foreground: #172238;
+  --muted: #536178;
+  --primary: #244fd1;
+  --primary-hover: #193da8;
+  --soft: #e8eeff;
+  --border: #d5ddeb;
+  --danger: #a1313e;
+  --focus: #244fd1;
   --radius: 12px;
   --motion-press: 100ms;
   --motion-feedback: 140ms;
   --motion-panel: 180ms;
   --motion-signature: 260ms;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+:root {
+  color-scheme: light;
+  --primary-text: #fff;
+  --selected-text: #2546a6;
+  --positive: #146547;
+  --input-border: #8291aa;
+  --hover-surface: #f1f4fb;
+  --story: #192c62;
+  --error-surface: #fcebed;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --background: #101521;
+    --surface: #192131;
+    --foreground: #edf2fc;
+    --muted: #aab7cd;
+    --primary: #91aeff;
+    --primary-hover: #b3c7ff;
+    --primary-text: #101a32;
+    --soft: #253458;
+    --border: #3a485e;
+    --danger: #ffa4ad;
+    --positive: #74dab0;
+    --focus: #91aeff;
+    --selected-text: #c2d1ff;
+    --input-border: #8796b0;
+    --hover-surface: #222e42;
+    --story: #192c62;
+    --error-surface: #4b2734;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #101521;
+  --surface: #192131;
+  --foreground: #edf2fc;
+  --muted: #aab7cd;
+  --primary: #91aeff;
+  --primary-hover: #b3c7ff;
+  --primary-text: #101a32;
+  --soft: #253458;
+  --border: #3a485e;
+  --danger: #ffa4ad;
+  --positive: #74dab0;
+  --focus: #91aeff;
+  --selected-text: #c2d1ff;
+  --input-border: #8796b0;
+  --hover-surface: #222e42;
+  --story: #192c62;
+  --error-surface: #4b2734;
 }
 * {
   box-sizing: border-box;
@@ -106,8 +158,8 @@ small {
   font-size: 12px;
 }
 ::selection {
-  background: #c9dfcf;
-  color: #143e30;
+  background: var(--soft);
+  color: var(--selected-text);
 }
 :focus-visible {
   outline: 2px solid var(--focus);
@@ -126,7 +178,7 @@ textarea {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #bec9bf;
+  background: var(--input-border);
   border: 2px solid var(--background);
   border-radius: 8px;
 }
@@ -134,7 +186,7 @@ textarea {
   color: var(--muted);
 }
 .positive {
-  color: var(--primary);
+  color: var(--positive);
 }
 .negative {
   color: var(--danger);
@@ -189,13 +241,13 @@ textarea {
 }
 .button-primary {
   background: var(--primary);
-  color: #fff;
+  color: var(--primary-text);
 }
 .button-primary:hover:not(:disabled) {
   background: var(--primary-hover);
 }
 .button-outline {
-  border-color: #a8b8ac;
+  border-color: var(--input-border);
   background: transparent;
   color: var(--primary);
 }
@@ -305,11 +357,11 @@ textarea {
   transition: background-color 160ms;
 }
 .nav-item:hover {
-  background: #edf0e9;
+  background: var(--soft);
 }
 .nav-active {
   background: var(--soft);
-  color: #174b3b;
+  color: var(--selected-text);
 }
 .sidebar-groups {
   border-top: 1px solid var(--border);
@@ -337,14 +389,14 @@ textarea {
   margin-bottom: 4px;
 }
 .group-link:hover {
-  background: #eff1eb;
+  background: var(--soft);
 }
 .group-link-active {
   background: var(--soft);
 }
 .group-link > svg {
   flex-shrink: 0;
-  color: #46634f;
+  color: var(--muted);
 }
 .group-link span {
   min-width: 0;
@@ -472,7 +524,7 @@ textarea {
   background: var(--soft);
   padding: 3px 7px;
   border-radius: 4px;
-  color: #4f6454;
+  color: var(--muted);
   white-space: nowrap;
   font-weight: 650;
   letter-spacing: 0.025em;
@@ -571,7 +623,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 27px;
-  border-bottom: 1px solid #cbd3c9;
+  border-bottom: 1px solid var(--border);
   margin-bottom: 22px;
 }
 .tabs > button {
@@ -714,18 +766,18 @@ textarea {
 }
 .expense-table td {
   padding: 17px 10px;
-  border-bottom: 1px solid #e7e9e2;
+  border-bottom: 1px solid var(--border);
 }
 .expense-table tbody .expense-row:last-child td {
   border-bottom: 0;
 }
 .expense-table .month-row td {
   padding: 6px 22px;
-  background: #edf0e8;
+  background: var(--soft);
   font-size: 10px;
   letter-spacing: 0.08em;
   font-weight: 650;
-  color: #536452;
+  color: var(--muted);
   border: 0;
   text-transform: uppercase;
 }
@@ -736,7 +788,7 @@ textarea {
   white-space: nowrap;
 }
 .expense-row:hover {
-  background: #f5f6f0;
+  background: var(--hover-surface);
 }
 .expense-name {
   display: flex;
@@ -812,7 +864,7 @@ textarea {
 }
 .row-arrow button {
   padding: 7px 0;
-  color: #71816e;
+  color: var(--muted);
 }
 .reversed {
   opacity: 0.6;
@@ -997,7 +1049,7 @@ textarea {
   font-size: 10px;
   color: var(--muted);
   padding: 3px 7px;
-  background: #edf0e8;
+  background: var(--soft);
   border-radius: 4px;
 }
 .activity-row {
@@ -1035,7 +1087,7 @@ textarea {
   height: 7px;
   flex-shrink: 0;
   margin-top: 7px;
-  background: #b0c4ab;
+  background: var(--input-border);
   border-radius: 50%;
 }
 .activity-row details {
@@ -1050,7 +1102,7 @@ textarea {
   max-height: 220px;
   max-width: 100%;
   overflow: auto;
-  background: #f0f2eb;
+  background: var(--soft);
   padding: 12px;
   font-size: 10px;
   white-space: pre-wrap;
@@ -1121,7 +1173,7 @@ textarea {
   transition: background-color 160ms;
 }
 .overview-group:hover {
-  background: #edf0e7;
+  background: var(--hover-surface);
 }
 .group-emblem {
   width: 58px;
@@ -1205,7 +1257,7 @@ textarea {
   border-radius: 8px;
   background: var(--soft);
   font-size: 12px;
-  color: #3a5848;
+  color: var(--selected-text);
   line-height: 1.7;
 }
 .archive-notice {
@@ -1219,8 +1271,8 @@ textarea {
   align-items: center;
   gap: 10px;
   padding: 12px 14px;
-  background: #f5e6e1;
-  color: #893f37;
+  background: var(--error-surface);
+  color: var(--danger);
   border-radius: 8px;
   margin-bottom: 20px;
   font-size: 12px;
@@ -1235,19 +1287,19 @@ textarea {
   left: calc(50% + 100px);
   transform: translateX(-50%);
   background: var(--foreground);
-  color: #f6faf5;
+  color: var(--background);
   border-radius: 10px;
   padding: 15px 18px;
   display: flex;
   align-items: center;
   gap: 12px;
-  box-shadow: 0 9px 30px #20332f20;
+  box-shadow: 0 9px 30px #10152133;
   max-width: calc(100% - 32px);
   z-index: 80;
   font-size: 12px;
 }
 .toast > svg {
-  color: #bfd9bc;
+  color: var(--background);
   flex-shrink: 0;
 }
 .toast > button {
@@ -1259,7 +1311,7 @@ select,
 textarea {
   display: block;
   width: 100%;
-  border: 1px solid #cbd3c8;
+  border: 1px solid var(--input-border);
   background: var(--surface);
   border-radius: 7px;
   min-height: 43px;
@@ -1270,12 +1322,12 @@ textarea {
 }
 input::placeholder,
 textarea::placeholder {
-  color: #737d73;
+  color: var(--muted);
   opacity: 1;
 }
 input:hover,
 select:hover {
-  border-color: #a4b4a3;
+  border-color: var(--focus);
 }
 input:focus,
 select:focus,
@@ -1304,7 +1356,7 @@ label {
 .form-error {
   color: var(--danger);
   padding: 12px 14px;
-  background: #f6e9e4;
+  background: var(--error-surface);
   border-radius: 7px;
   font-size: 12px;
   overflow-wrap: anywhere;
@@ -1480,7 +1532,7 @@ label {
   min-height: 34px;
 }
 .split-preview {
-  background: #edf2e8;
+  background: var(--soft);
   border-radius: 9px;
   padding: 16px;
   display: flex;
@@ -1647,8 +1699,8 @@ label {
   font-size: 11px;
 }
 .auth-story {
-  background: #194d3d;
-  color: #eff3e9;
+  background: var(--story);
+  color: #edf2fc;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -1666,7 +1718,7 @@ label {
   display: block;
   width: 42px;
   height: 2px;
-  background: #b6ce9c;
+  background: #91aeff;
   margin-bottom: 32px;
 }
 .story-content h2 {
@@ -1677,13 +1729,13 @@ label {
 }
 .story-content > p {
   font-size: 14px;
-  color: #c4d4c4;
+  color: #c4d1ef;
   line-height: 1.85;
   margin: 25px 0 40px;
 }
 .story-receipt {
-  background: #f1f0e6;
-  color: #2d4133;
+  background: var(--surface);
+  color: var(--foreground);
   border-radius: 12px;
   padding: 24px;
   max-width: 340px;
@@ -1703,7 +1755,7 @@ label {
 .story-receipt > p {
   font-size: 12px;
   line-height: 1.8;
-  color: #556653;
+  color: var(--muted);
   margin: 18px 0;
 }
 .receipt-people {
@@ -1713,16 +1765,16 @@ label {
 .receipt-label {
   display: block;
   font-size: 9px;
-  color: #65715d;
+  color: var(--muted);
   margin-top: 18px;
-  border-top: 1px solid #d4dacd;
+  border-top: 1px solid var(--border);
   padding-top: 12px;
 }
 .story-bottom {
   position: absolute;
   bottom: 29px;
   font-size: 11px;
-  color: #c4d4c4;
+  color: #c4d1ef;
 }
 .loading-screen {
   height: 100dvh;
@@ -1938,7 +1990,7 @@ label {
       visibility 0s var(--motion-panel);
     position: fixed;
     inset: 0;
-    background: #20332f55;
+    background: var(--foreground) 55;
     z-index: 29;
     width: 100%;
   }
@@ -2477,7 +2529,7 @@ label {
   border-radius: 10px;
 }
 .assistant-message.user {
-  border-left: 3px solid #176952;
+  border-left: 3px solid var(--primary);
 }
 .assistant-message p {
   white-space: pre-wrap;
@@ -2489,7 +2541,7 @@ label {
 }
 .assistant-review {
   padding: 18px;
-  border: 1px solid #176952;
+  border: 1px solid var(--primary);
   border-radius: 12px;
 }
 .assistant-review h3 {
@@ -2504,7 +2556,7 @@ label {
   justify-content: space-between;
   gap: 16px;
   padding: 7px 0;
-  border-bottom: 1px solid #d8dfd5;
+  border-bottom: 1px solid var(--border);
 }
 .assistant-actions {
   display: flex;
@@ -2529,8 +2581,8 @@ label {
   border: 0;
   border-radius: 50%;
   background: var(--primary);
-  color: white;
-  box-shadow: 0 4px 18px #20332f30;
+  color: var(--primary-text);
+  box-shadow: 0 4px 18px #10152130;
   z-index: 40;
   cursor: pointer;
   transition:
@@ -2541,7 +2593,7 @@ label {
   display: none;
 }
 .assistant-launcher .brand-symbol {
-  color: white;
+  color: var(--primary-text);
   margin: 0;
 }
 .assistant-launcher .brand-symbol svg:last-child {
@@ -2747,5 +2799,116 @@ label {
   to {
     transform: scale(1.28);
     opacity: 0;
+  }
+}
+
+.appearance-selector {
+  max-width: 200px;
+  margin-bottom: 16px;
+}
+.appearance-selector select {
+  margin-top: 5px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .category-icon,
+  :root:not([data-theme]) .group-emblem,
+  :root:not([data-theme]) .month-row td {
+    background: var(--soft);
+    color: var(--selected-text);
+  }
+}
+[data-theme="dark"] .category-icon,
+[data-theme="dark"] .group-emblem,
+[data-theme="dark"] .month-row td {
+  background: var(--soft);
+  color: var(--selected-text);
+}
+
+/* Interaction feedback stays local to the control and never moves ledger data. */
+.nav-item,
+.group-link,
+.overview-group,
+.expense-row,
+.tabs > button {
+  transition:
+    background-color var(--motion-feedback) var(--ease),
+    color var(--motion-feedback) var(--ease);
+}
+.tabs > button {
+  position: relative;
+  border-bottom-color: transparent;
+}
+.tabs > button::after {
+  content: "";
+  position: absolute;
+  bottom: -2px;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  background: var(--primary);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform var(--motion-feedback) var(--ease);
+}
+.tabs > button.tab-active::after {
+  transform: scaleX(1);
+}
+.search-field:focus-within,
+.search-field[data-active],
+select[data-active],
+.button[data-active] {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.copy-status {
+  color: var(--positive);
+  font-size: 12px;
+}
+.notice-check {
+  animation: content-in var(--motion-signature) ease-out;
+}
+.assistant-busy {
+  color: var(--muted);
+}
+.assistant-busy-dots {
+  display: inline-block;
+  animation: busy-pulse 1s ease-in-out infinite alternate;
+}
+@keyframes busy-pulse {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav-item:hover,
+  .group-link:hover,
+  .overview-group:hover,
+  .expense-row:hover {
+    background: var(--hover-surface);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nav-item:active,
+  .group-link:active,
+  .overview-group:active,
+  .tabs > button:active {
+    opacity: 0.75;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-item,
+  .group-link,
+  .overview-group,
+  .expense-row,
+  .tabs > button,
+  .tabs > button::after {
+    transition: none;
+  }
+  .assistant-busy-dots,
+  .notice-check {
+    animation: none;
   }
 }
