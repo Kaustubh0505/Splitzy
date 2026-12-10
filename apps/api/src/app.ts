@@ -156,7 +156,9 @@ export function createApp(
       legacyHeaders: false,
     }),
   );
-  app.get("/health", (_req, res) => res.json({ ok: true, milestone: 1 }));
+  app.get(["/health", "/ping"], (_req, res) =>
+    res.json({ ok: true, milestone: 1 }),
+  );
   app.get("/health/ready", (_req, res) => {
     const ready = databaseReady();
     res

@@ -153,6 +153,10 @@ describe("database configuration and safe initialization", () => {
   it("exposes only the public demo flag and tracks database readiness", async () => {
     const app = createApp(secret);
     expect((await request(app).get("/health")).status).toBe(200);
+    const ping = await request(app).get("/ping");
+    expect(ping.status).toBe(200);
+    expect(ping.body.ok).toBe(true);
+    expect(ping.headers["cache-control"]).toBe("no-store");
     expect((await request(app).get("/health/ready")).status).toBe(503);
     expect((await request(app).get("/api/v1/config")).body).toEqual({
       demoMode: false,
