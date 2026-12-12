@@ -8,6 +8,7 @@ export type Stage =
   | "evaluation.turn"
   | "interpretation"
   | "groq.attempt"
+  | "gemini.attempt"
   | "validation"
   | "resolution"
   | "mcp.call"
@@ -126,15 +127,20 @@ export function traceSpan<T>(
   const id = randomUUID(),
     start = Date.now(),
     order = convertToDottedOrderFormat(start, id).dottedOrder;
+  const provider =
+    name === "groq.attempt"
+      ? "groq"
+      : name === "gemini.attempt"
+        ? "google"
+        : undefined;
   const span: Payload = {
     id,
     name,
-    run_type:
-      name === "groq.attempt"
-        ? "llm"
-        : name === "mcp.call" || name === "ledger.query"
-          ? "tool"
-          : "chain",
+    run_type: provider
+      ? "llm"
+      : name === "mcp.call" || name === "ledger.query"
+        ? "tool"
+        : "chain",
     trace_id: parent.ticket.traceId,
     parent_run_id: parent.id,
     dotted_order: `${parent.order}.${order}`,
@@ -154,10 +160,10 @@ export function traceSpan<T>(
     span.end_time = Date.now();
     span.outputs = parent.captureContent ? content(value) : {};
     span.extra = { metadata: child.metadata };
-    if (name === "groq.attempt") {
+    if (provider) {
       span.extra.metadata = {
         ...child.metadata,
-        ls_provider: "groq",
+        ls_provider: provider,
         ls_model_name: child.metadata.model,
       };
       const usage = Object.fromEntries(

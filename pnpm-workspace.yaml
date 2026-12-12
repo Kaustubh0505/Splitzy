@@ -6,3 +6,5 @@ allowBuilds:
   mongodb-memory-server: false
   sharp: true
   "@tailwindcss/oxide": true
+  '@whiskeysockets/baileys': true
+  protobufjs: true

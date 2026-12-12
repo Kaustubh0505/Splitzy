@@ -536,38 +536,42 @@ export async function acceptInvite(actor: string, token: string, key: string) {
     key,
     { action: "invite.accept", tokenHash: hash(token) },
     async (session) => {
-      const i = await InviteModel.findOne({ tokenHash: hash(token) }).session(
-        session,
-      );
-      if (!i || i.revoked || i.usedBy || i.expiresAt.getTime() < Date.now())
-        throw new AppError(
-          410,
-          "This invitation has expired or was already used. Ask the owner for a new link.",
-        );
-      const g = await GroupModel.findById(i.groupId).session(session);
-      if (!g || g.archived)
-        throw new AppError(409, "This group is unavailable.");
-      if (g.members.length >= 50 && !g.members.includes(actor))
-        throw new AppError(400, "This group already has 50 members.");
-      await GroupModel.updateOne(
-        { _id: g._id },
-        { $addToSet: { members: actor }, $inc: { version: 1 } },
-        { session },
-      );
-      i.usedBy = actor;
-      await i.save({ session });
-      await audit(
-        session,
-        actor,
-        String(g._id),
-        "member.joined",
-        actor,
-        null,
-        null,
-      );
-      return { groupId: String(g._id) };
+      return joinInvitedGroup(actor, hash(token), session);
     },
   );
+}
+export async function joinInvitedGroup(
+  actor: string,
+  tokenHash: string,
+  session: ClientSession,
+) {
+  const i = await InviteModel.findOne({ tokenHash }).session(session);
+  if (!i || i.revoked || i.usedBy || i.expiresAt.getTime() < Date.now())
+    throw new AppError(
+      410,
+      "This invitation has expired or was already used. Ask the owner for a new link.",
+    );
+  const g = await GroupModel.findById(i.groupId).session(session);
+  if (!g || g.archived) throw new AppError(409, "This group is unavailable.");
+  if (g.members.length >= 50 && !g.members.includes(actor))
+    throw new AppError(400, "This group already has 50 members.");
+  await GroupModel.updateOne(
+    { _id: g._id },
+    { $addToSet: { members: actor }, $inc: { version: 1 } },
+    { session },
+  );
+  i.usedBy = actor;
+  await i.save({ session });
+  await audit(
+    session,
+    actor,
+    String(g._id),
+    "member.joined",
+    actor,
+    null,
+    null,
+  );
+  return { groupId: String(g._id) };
 }
 export async function removeMember(
   actor: string,

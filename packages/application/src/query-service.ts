@@ -9,6 +9,7 @@ export function queryLedger(
   d: GroupDetail,
   input: ReadQuery,
   timezone: string,
+  presentation?: "whatsapp",
 ): { content: string; evidence: AnswerEvidence } {
   const q = querySchema.parse(input);
   const personal = [
@@ -104,14 +105,12 @@ export function queryLedger(
     groupId: d.group.id,
     matchingCount: matched.length,
     total,
-    rows: matched
-      .slice(0, 30)
-      .map(({ id, date, description, amount }) => ({
-        id,
-        date,
-        description,
-        amount,
-      })),
+    rows: matched.slice(0, 30).map(({ id, date, description, amount }) => ({
+      id,
+      date,
+      description,
+      amount,
+    })),
     expenseIds: matched.slice(0, 30).map((e) => e.id),
     truncated: matched.length > 30,
   };
@@ -134,6 +133,44 @@ export function queryLedger(
   ]
     .filter(Boolean)
     .join(" · ");
+  if (q.metric === "list" && presentation === "whatsapp") {
+    const shares = new Map<string, number>();
+    for (const expense of matched) {
+      for (const { userId, amount } of expense.allocations) {
+        shares.set(userId, (shares.get(userId) ?? 0) + amount);
+      }
+    }
+    const rows = matched
+      .slice(0, 30)
+      .map(
+        (expense) =>
+          `• ${expense.description} · ${rupees(expense.amount)}\n  ${expense.date} · Paid by ${name(expense.paidBy)}`,
+      );
+    const shareLines = [...shares].map(
+      ([userId, amount]) => `• ${name(userId)} · ${rupees(amount)}`,
+    );
+    const balanceLines = Object.entries(d.balances)
+      .filter(([, amount]) => amount !== 0)
+      .map(
+        ([userId, amount]) =>
+          `• ${name(userId)} ${amount < 0 ? "owes" : "is owed"} ${rupees(Math.abs(amount))}`,
+      );
+    const totalLine = `*Total · ${matched.length} ${matched.length === 1 ? "expense" : "expenses"} · ${rupees(total)}*`;
+    const sections = [
+      scope,
+      rows.length ? rows.join("\n") : "No expenses matched these filters.",
+      ...(evidence.truncated
+        ? ["Showing 30 expenses. Shares and total cover every match."]
+        : []),
+      ...(shareLines.length
+        ? ["*Shares across these expenses*\n" + shareLines.join("\n")]
+        : []),
+      "*Current group balances*\n" +
+        (balanceLines.join("\n") || "Everyone is settled."),
+      totalLine,
+    ];
+    return { content: sections.join("\n\n"), evidence };
+  }
   let content = "";
   if (q.metric === "balance" || q.metric === "settlements") {
     const ids = d.members.map((m) => m.id),

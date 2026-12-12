@@ -12,7 +12,8 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { intentCases } from "./intent-cases";
-import { groqPlanner, plan } from "../../apps/api/src/assistant";
+import { groqModel, groqPlanner, plan } from "../../apps/api/src/assistant";
+import { geminiModel, geminiPlanner } from "../../apps/api/src/gemini";
 import {
   systemPrompt,
   PROMPT_VERSION,
@@ -34,6 +35,7 @@ const implementationHash = createHash("sha256")
   .update(
     [
       "../../apps/api/src/assistant.ts",
+      "../../apps/api/src/gemini.ts",
       "../../apps/api/src/interpretation.ts",
       "../../apps/api/src/expense-intent.ts",
     ]
@@ -43,23 +45,40 @@ const implementationHash = createHash("sha256")
   .digest("hex");
 const now = new Date("2026-11-09T06:00:00Z"),
   timezone = "Asia/Kolkata";
+const providerName = process.env.EVAL_PROVIDER ?? "groq";
+const baseline = Boolean(process.env.EVAL_BASELINE);
+if (providerName !== "groq" && providerName !== "gemini")
+  throw Error("EVAL_PROVIDER must be groq or gemini.");
+if (providerName === "gemini" && baseline)
+  throw Error("The archived baseline only supports Groq.");
+const model = baseline
+  ? (process.env.GROQ_MODEL ?? "openai/gpt-oss-20b")
+  : providerName === "gemini"
+    ? geminiModel()
+    : groqModel();
 const split = process.env.EVAL_SPLIT ?? "development",
   limit = Number(process.env.EVAL_LIMIT ?? 1000),
   runs = Number(process.env.EVAL_RUNS ?? 1),
   delay = Number(process.env.EVAL_DELAY_MS ?? 26000);
+const caseIds = process.env.EVAL_CASE_IDS?.split(",").map((id) => id.trim());
 const selected = intentCases
     .filter(
       (c) =>
         c.split === split &&
+        (!caseIds || caseIds.includes(c.id)) &&
         (!process.env.EVAL_KIND || c.kind === process.env.EVAL_KIND),
     )
     .slice(0, limit),
   rows: any[] = [];
+if (caseIds?.some((id) => !selected.some((c) => c.id === id)))
+  throw Error(
+    "An EVAL_CASE_IDS entry was excluded or does not exist in the selected split.",
+  );
 const traceRows = new Map<string, TraceTicket[]>();
 mkdirSync(".data/evals", { recursive: true });
 const path =
   process.env.EVAL_REPORT ??
-  `.data/evals/${PROMPT_VERSION}-${process.env.GROQ_MODEL ?? "default"}-${split}.json`;
+  `.data/evals/${PROMPT_VERSION}-${providerName}-${model.replace(/[^a-zA-Z0-9._-]/g, "_")}-${split}.json`;
 const ref = (name: string, actor: string) =>
   name === "me"
     ? actor
@@ -92,7 +111,8 @@ function save() {
     promptVersion: process.env.EVAL_BASELINE
       ? legacy.PROMPT_VERSION
       : PROMPT_VERSION,
-    model: process.env.GROQ_MODEL ?? "openai/gpt-oss-20b",
+    provider: providerName,
+    model,
     datasetHash: createHash("sha256")
       .update(JSON.stringify({ cases: intentCases, fixture }))
       .digest("hex"),
@@ -140,7 +160,7 @@ if (process.env.EVAL_VALIDATE_ONLY) {
   );
   process.exit(0);
 }
-const provider = process.env.EVAL_BASELINE
+const provider = baseline
   ? async (messages: any[], options?: any) => {
       const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
@@ -150,7 +170,7 @@ const provider = process.env.EVAL_BASELINE
         },
         signal: AbortSignal.timeout(20000),
         body: JSON.stringify({
-          model: process.env.GROQ_MODEL ?? "openai/gpt-oss-20b",
+          model,
           temperature: 0,
           max_completion_tokens: 1600,
           response_format: {
@@ -181,8 +201,13 @@ const provider = process.env.EVAL_BASELINE
           }
         : p;
     }
-  : groqPlanner();
-if (!provider) throw Error("Configure GROQ_API_KEY locally.");
+  : providerName === "gemini"
+    ? geminiPlanner()
+    : groqPlanner();
+if (!provider)
+  throw Error(
+    `Configure ${providerName === "gemini" ? "GEMINI_API_KEY" : "GROQ_API_KEY"} locally.`,
+  );
 let lastRequestAt = 0;
 for (const signal of ["SIGINT", "SIGTERM"] as const)
   process.once(signal, () => {
@@ -191,7 +216,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const)
       process.exit(signal === "SIGINT" ? 130 : 143);
     });
   });
-for (let run = 1; run <= runs; run++)
+evaluation: for (let run = 1; run <= runs; run++)
   for (const c of selected) {
     const ledger = structuredClone(fixture);
     if (c.split === "heldout") {
@@ -361,7 +386,7 @@ for (let run = 1; run <= runs; run++)
             );
           },
           {
-            model: process.env.GROQ_MODEL ?? "openai/gpt-oss-20b",
+            model,
             prompt_version: process.env.EVAL_BASELINE
               ? legacy.PROMPT_VERSION
               : PROMPT_VERSION,
@@ -474,7 +499,7 @@ for (let run = 1; run <= runs; run++)
         "Stopped: three consecutive provider failures; no accuracy claim.",
       );
       process.exitCode = 2;
-      break;
+      break evaluation;
     }
     if (
       rows.at(-1)?.providerFailure &&
@@ -484,9 +509,8 @@ for (let run = 1; run <= runs; run++)
         "Stopped on provider rate limit; report is incomplete and cannot pass release.",
       );
       process.exitCode = 2;
-      break;
+      break evaluation;
     }
-    await new Promise((r) => setTimeout(r, delay));
   }
 await flushTracing(5000);
 console.log(JSON.stringify({ ...save(), rows: undefined, report: path }));

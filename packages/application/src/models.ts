@@ -143,6 +143,7 @@ export const ConversationModel = model(
   {
     actorId: str,
     groupId: { type: String, immutable: true },
+    channel: { type: String, immutable: true },
     queryContext: [Schema.Types.Mixed],
     expenseDraft: Schema.Types.Mixed,
     clarification: Schema.Types.Mixed,
@@ -169,6 +170,81 @@ export const McpTokenModel = model(
   },
   [{ fields: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } }],
 );
+export const WhatsAppChatModel = model(
+  "WhatsAppChat",
+  {
+    _id: String,
+    actorId: String,
+    addresses: [String],
+    groupId: String,
+    onboarding: String,
+    inviteHash: String,
+    loginRequest: String,
+    loginFailures: Number,
+    awaitingGroupName: Boolean,
+  },
+  [
+    { fields: { addresses: 1 }, options: { unique: true } },
+    {
+      fields: { actorId: 1 },
+      options: {
+        unique: true,
+        partialFilterExpression: { actorId: { $type: "string" } },
+      },
+    },
+  ],
+);
+const whatsappExpiry = {
+  fields: { expiresAt: 1 as const },
+  options: { expireAfterSeconds: 0 },
+};
+export const WhatsAppChallengeModel = model(
+  "WhatsAppChallenge",
+  {
+    _id: String,
+    proofHash: str,
+    approvalHash: str,
+    device: Boolean,
+    // Distinguish old browser login codes from account-linking challenges until TTL cleanup.
+    devicePhoneHash: String,
+    consumedAt: Date,
+    linkActor: String,
+    actorId: String,
+    chatId: String,
+    expiresAt: Date,
+  },
+  [
+    whatsappExpiry,
+    {
+      fields: { approvalHash: 1 },
+      options: {
+        unique: true,
+        partialFilterExpression: { device: true },
+      },
+    },
+  ],
+);
+export const WhatsAppEventModel = model(
+  "WhatsAppEvent",
+  {
+    _id: String,
+    expiresAt: Date,
+  },
+  [whatsappExpiry],
+);
+export const WhatsAppPreviewModel = model(
+  "WhatsAppPreview",
+  {
+    _id: String,
+    conversationId: str,
+    proposalId: str,
+    buttonKey: String,
+    groupId: str,
+    label: str,
+    expiresAt: Date,
+  },
+  [whatsappExpiry, { fields: { buttonKey: 1 }, options: { sparse: true } }],
+);
 export const models = [
   McpTokenModel,
   UserModel,
@@ -182,6 +258,10 @@ export const models = [
   OAuthAttemptModel,
   GoogleConfirmationModel,
   ConversationModel,
+  WhatsAppChatModel,
+  WhatsAppChallengeModel,
+  WhatsAppEventModel,
+  WhatsAppPreviewModel,
 ];
 export function plain(doc: any): any {
   if (!doc) return doc;
@@ -191,6 +271,7 @@ export function plain(doc: any): any {
       ...obj,
       id: String(obj._id),
       _id: undefined,
+      email: obj.email?.endsWith("@whatsapp.invalid") ? "" : obj.email,
       passwordHash: undefined,
       googleSub: undefined,
       tokenHash: undefined,

@@ -111,10 +111,16 @@ export function buildMcp(authorize: () => Promise<Grant>) {
       groupId: id,
       query: querySchema,
       timezone: z.string().max(100),
+      presentation: z.literal("whatsapp").optional(),
     }),
-    async ({ groupId, query, timezone }) => {
+    async ({ groupId, query, timezone, presentation }) => {
       const g = await access("read", groupId);
-      return queryLedger(await detail(g.actor, groupId), query, timezone);
+      return queryLedger(
+        await detail(g.actor, groupId),
+        query,
+        timezone,
+        presentation,
+      );
     },
   );
   tool(

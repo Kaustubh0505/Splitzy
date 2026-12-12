@@ -4,6 +4,7 @@
   "packageManager": "pnpm@11.25.0",
   "scripts": {
     "dev": "tsx scripts/dev.ts",
+    "dev:whatsapp": "SPLITZY_WHATSAPP=true tsx scripts/demo.ts",
     "dev:demo": "tsx scripts/demo.ts",
     "seed": "tsx scripts/seed.ts",
     "build": "tsx scripts/build.ts",
@@ -37,9 +38,11 @@
     "vitest": "^3.2.4"
   },
   "dependencies": {
+    "@whiskeysockets/baileys": "^7.2.0",
     "bcryptjs": "^3.0.3",
     "dotenv": "^17.2.3",
-    "mongoose": "^8.19.3"
+    "mongoose": "^8.19.3",
+    "qrcode-terminal": "^0.12.0"
   },
   "type": "module",
   "engines": {

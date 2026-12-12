@@ -24,12 +24,36 @@ export function serverConfig(env: NodeJS.ProcessEnv = process.env) {
     );
   const port = Number(env.PORT ?? env.API_PORT ?? 4100);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
-    throw new DatabaseSetupError("PORT or API_PORT must be a valid port number.");
+    throw new DatabaseSetupError(
+      "PORT or API_PORT must be a valid port number.",
+    );
   let origin: string;
   try {
     origin = normalizeAppOrigin(env.APP_ORIGIN ?? "http://localhost:3100");
   } catch (error) {
     throw new DatabaseSetupError((error as Error).message);
+  }
+  let hostedWhatsApp:
+    { encryptionKey: Buffer; pairingToken: string } | undefined;
+  if (env.NODE_ENV === "production" && env.SPLITZY_WHATSAPP === "true") {
+    const sessionKey = env.WHATSAPP_SESSION_KEY ?? "";
+    const pairingToken = env.WHATSAPP_PAIRING_TOKEN ?? "";
+    if (
+      !/^[0-9a-f]{64}$/i.test(sessionKey) ||
+      !/^[0-9a-f]{64}$/i.test(pairingToken) ||
+      sessionKey.toLowerCase() === pairingToken.toLowerCase()
+    )
+      throw new DatabaseSetupError(
+        "Set WHATSAPP_SESSION_KEY and WHATSAPP_PAIRING_TOKEN to two distinct 64-digit hex secrets.",
+      );
+    if (!origin.startsWith("https://"))
+      throw new DatabaseSetupError(
+        "Set APP_ORIGIN to the HTTPS frontend URL for hosted WhatsApp.",
+      );
+    hostedWhatsApp = {
+      encryptionKey: Buffer.from(sessionKey, "hex"),
+      pairingToken,
+    };
   }
   return {
     uri,
@@ -39,5 +63,6 @@ export function serverConfig(env: NodeJS.ProcessEnv = process.env) {
     origin,
     demoMode: mode === "true",
     google: googleConfig(env, origin),
+    hostedWhatsApp,
   };
 }

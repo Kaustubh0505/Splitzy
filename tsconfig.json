@@ -18,7 +18,8 @@
     "tests/**/*.ts",
     "vitest.config.ts",
     "playwright.config.ts",
-    "apps/mcp-server/**/*.ts"
+    "apps/mcp-server/**/*.ts",
+    "apps/whatsapp/**/*.ts"
   ],
   "exclude": ["node_modules", "apps/web"]
 }

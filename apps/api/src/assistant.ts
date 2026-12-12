@@ -1,4 +1,5 @@
 import { cloudflareVoice, mountVoice } from "./voice";
+import { geminiModel, geminiPlanner } from "./gemini";
 import {
   getTracing,
   recordTraceOutput,
@@ -8,6 +9,7 @@ import {
 } from "./tracing";
 import { queryLedger } from "../../../packages/application/src/query-service";
 import {
+  emptyExpenseIntent,
   expenseIntentSchema,
   expenseToIntent,
   mergeExpenseIntent,
@@ -254,22 +256,26 @@ async function planInternal(
 }
 const deadline = () => new Date(Date.now() + 30 * 86400000);
 const money = (n: number) => `₹${(n / 100).toFixed(2)}`;
-export function mountAssistant(app: Express, planner = groqPlanner()) {
-  const base = "/api/v1/assistant";
-  app.use(
-    base,
-    rateLimit({
-      windowMs: 60000,
-      limit: 12,
-      standardHeaders: "draft-8",
-      legacyHeaders: false,
-    }),
+export const isWhatsAppExpenseList = (text: string) =>
+  /^(?:(?:list|show)(?:\s+me)?\s+(?:the\s+)?)?expenses[.!?]*$/i.test(
+    text.trim(),
   );
-  const voice = planner ? cloudflareVoice() : undefined;
-  app.get(base + "/config", (_req, res) =>
-    res.json({ enabled: !!planner, voiceEnabled: !!voice }),
-  );
-  mountVoice(app, base, voice);
+const emptyReadDraft = draftSchema.parse(
+  Object.fromEntries(
+    Object.keys(draftSchema.shape).map((key) => [
+      key,
+      key === "clear" ? [] : null,
+    ]),
+  ),
+);
+
+export function createAssistant(
+  planner?: Planner,
+  channel: "web" | "whatsapp" = "web",
+) {
+  const model = channel === "whatsapp" ? geminiModel() : groqModel();
+  const activePlanner =
+    planner ?? (channel === "whatsapp" ? geminiPlanner() : groqPlanner());
   async function owned(
     actor: string,
     conversationId: string,
@@ -278,6 +284,7 @@ export function mountAssistant(app: Express, planner = groqPlanner()) {
     const c = await ConversationModel.findOne({
       _id: id.parse(conversationId),
       actorId: actor,
+      channel: channel === "web" ? { $ne: "whatsapp" } : channel,
       expiresAt: { $gt: new Date() },
     });
     if (!c) throw new AppError(404, "Conversation not found.");
@@ -291,448 +298,442 @@ export function mountAssistant(app: Express, planner = groqPlanner()) {
     await member(actor, c.groupId);
     return c;
   }
-  app.post(base + "/conversations", async (req, res) => {
-    const { groupId } = z.object({ groupId: id }).parse(req.body);
-    await member(res.locals.actor, groupId);
-    const c = await ConversationModel.create({
-      actorId: res.locals.actor,
-      groupId,
-      messages: [],
-      expiresAt: deadline(),
-    });
-    res.status(201).json({
-      id: String(c._id),
-      groupId: c.groupId,
-      messages: [],
-      version: 0,
-      pending: null,
-      status: "idle",
-    });
-  });
-  app.get(base + "/latest", async (req, res) => {
-    const groupId = id.parse(req.query.groupId);
-    await member(res.locals.actor, groupId);
-    const c = await ConversationModel.findOne({
-      actorId: res.locals.actor,
-      groupId,
-      expiresAt: { $gt: new Date() },
-    }).sort({ createdAt: -1 });
-    res.json(
-      c
-        ? {
-            id: String(c._id),
-            groupId: c.groupId,
-            messages: c.messages,
-            pending: c.pending,
-            expenseDraft: c.expenseDraft,
-            status: c.status,
-            version: c.version,
-          }
-        : null,
-    );
-  });
-  app.get(base + "/conversations/:id", async (req, res) => {
-    const c = await owned(
-      res.locals.actor,
-      String(req.params.id),
-      req.query.groupId,
-    );
-    res.json({
-      id: String(c._id),
-      groupId: c.groupId,
-      messages: c.messages,
-      pending: c.pending,
-      expenseDraft: c.expenseDraft,
-      status: c.status,
-      version: c.version,
-    });
-  });
-  app.post(base + "/conversations/:id/messages", async (req, res) =>
-    getTracing().turn(
-      false,
-      async () => {
-        if (!planner)
-          throw new AppError(
-            503,
-            "Add GROQ_API_KEY to the root .env and restart to enable the assistant.",
-          );
-        const input = z
+  const message = async (
+    actor: string,
+    conversationId: string,
+    body: unknown,
+  ) =>
+    (
+      await getTracing().turn(
+        false,
+        async () => {
+          const input = z
             .object({
               message: z.string().trim().min(1).max(2000),
               version: z.number().int().nonnegative(),
+              groupId: id,
             })
-            .parse(req.body),
-          actor = res.locals.actor;
-        const c = await owned(actor, String(req.params.id), req.body.groupId);
-        if (
-          c.version !== input.version ||
-          !(
-            ["idle", "pending"].includes(c.status) &&
-            (c.status !== "pending" ||
-              !c.pending?.operation ||
-              c.pending.operation === "create_expense")
-          )
-        )
-          throw new AppError(
-            409,
-            "Review or cancel the pending expense first, or reload this conversation.",
-          );
-        if (c.messages.length >= 80)
-          throw new AppError(409, "Start a new conversation to continue.");
-        const ledger = await detail(actor, c.groupId);
-        const actorUser = await UserModel.findById(actor);
-        const timezone = timezoneOrDefault(actorUser?.timezone);
-        const messages = [
-          ...c.messages,
-          { role: "user", content: input.message },
-        ];
-        const currentDraft =
-          c.expenseDraft ??
-          (c.pending?.expense &&
-          (!c.pending.operation || c.pending.operation === "create_expense")
-            ? expenseToIntent(c.pending.expense)
-            : null);
-        const system = systemPrompt(
-          ledger,
-          actor,
-          timezone,
-          c.queryContext ?? [],
-          c.clarification ?? null,
-          new Date(),
-          currentDraft,
-        );
-        let decision = await plan(
-          planner,
-          [
-            { role: "system", content: system },
-            ...messages
-              .slice(-20)
-              .map((m: any) => ({ role: m.role, content: m.content })),
-          ],
-          (candidate) => {
-            if (candidate.action !== "query") return;
-            for (const draft of candidate.queries) {
-              try {
-                const q = resolveQuery(
-                  draft,
-                  candidate.followUp ? c.queryContext?.[0] : undefined,
-                  actor,
-                  ledger.members,
-                  timezone,
-                );
-                queryLedger(ledger, q, timezone);
-              } catch (error) {
-                if (
-                  /Grouping is|Use a payer|Only current|Recorded payments support|Specify both|start date must/.test(
-                    (error as Error).message,
-                  )
+            .parse(body);
+          const amount =
+            channel === "whatsapp"
+              ? /^(?:add\s+₹?\s*(\d{1,10}(?:\.\d{1,2})?)(?:\s+and\s+split(?:\s+equally)?)?|split\s+₹?\s*(\d{1,10}(?:\.\d{1,2})?)(?:\s+equally)?)$/i.exec(
+                  input.message,
                 )
-                  throw error;
+              : null;
+          const quickDecision: Decision | null = amount
+            ? {
+                action: "draft_expense",
+                followUp: false,
+                draft: {
+                  ...emptyExpenseIntent(),
+                  amount: amount[1] ?? amount[2],
+                },
               }
-            }
-          },
-        );
-        let answer = "",
-          pending: any = c.pending ?? null,
-          expenseDraft: any = currentDraft,
-          defaulted: string[] = [],
-          evidence: any = null,
-          queryContext: ReadQuery[] = c.queryContext ?? [],
-          clarification: any = null;
-        if (decision.action === "draft_expense") {
-          if (c.pending && !decision.followUp)
+            : channel === "whatsapp" && isWhatsAppExpenseList(input.message)
+              ? {
+                  action: "query",
+                  followUp: false,
+                  queries: [{ ...emptyReadDraft, metric: "list" }],
+                }
+              : null;
+          if (!quickDecision && !activePlanner)
             throw new AppError(
-              409,
-              "Cancel the current preview before starting another expense.",
+              503,
+              `Add ${channel === "whatsapp" ? "GEMINI_API_KEY" : "GROQ_API_KEY"} to the root .env and restart to enable the assistant.`,
+              "AI_UNAVAILABLE",
             );
-          if (decision.followUp && !expenseDraft)
-            throw new AppError(
-              409,
-              "There is no unfinished expense to correct. Start a new expense.",
-            );
-          expenseDraft = mergeExpenseIntent(
-            decision.followUp ? expenseDraft : undefined,
-            decision.draft,
-          );
-          pending = null;
-          try {
-            const freshExpenseLedger = await detail(actor, c.groupId);
-            const resolved = traceSpan(
-              "resolution",
-              () =>
-                resolveExpenseIntent(
-                  expenseDraft,
-                  freshExpenseLedger,
-                  actor,
-                  timezone,
-                ),
-              expenseDraft,
-            );
-            defaulted = resolved.defaults;
-            expenseDraft.date = resolved.expense.date;
-            expenseDraft.period = null;
-            decision = {
-              action: "create_expense",
-              groupId: c.groupId,
-              expense: resolved.expense,
-            };
-          } catch (error) {
-            decision = {
-              action: "clarify",
-              question:
-                error instanceof z.ZodError
-                  ? "Those expense details are invalid. Check the amount, date and participants."
-                  : (error as Error).message,
-            };
-          }
-        }
-        if (decision.action === "clarify") {
+          const c = await owned(actor, conversationId, input.groupId);
           if (
-            c.pending &&
-            !/^(yes|ok|okay|confirm|save)[.! ]*$/i.test(input.message)
+            c.version !== input.version ||
+            !(
+              ["idle", "pending"].includes(c.status) &&
+              (c.status !== "pending" ||
+                !c.pending?.operation ||
+                c.pending.operation === "create_expense")
+            )
           )
-            pending = null;
-          const question = decision.question;
-          answer = traceSpan("render", () => question);
-          clarification = c.clarification ?? null;
-        } else if (decision.action === "query") {
-          try {
-            const currentLedger = await detail(actor, c.groupId);
-            let drafts = decision.queries;
-            const saved = decision.followUp ? c.clarification : null;
-            if (saved?.drafts) {
-              drafts = saved.drafts.map((old: any, index: number) =>
-                decision.queries.length === 1
-                  ? index === saved.failedIndex
-                    ? mergeDraft(old, decision.queries[0])
-                    : old
-                  : mergeDraft(
-                      old,
-                      decision.queries[index] ??
-                        draftSchema.parse(
-                          Object.fromEntries(
-                            Object.keys(draftSchema.shape).map((key) => [
-                              key,
-                              key === "clear" ? [] : null,
-                            ]),
-                          ),
-                        ),
-                    ),
-              );
-            }
-            clarification = {
-              drafts,
-              followUp: saved?.drafts ? saved.followUp : decision.followUp,
-              failedIndex: 0,
-              slots: [],
-            };
-            const queries = traceSpan(
-              "resolution",
-              () =>
-                drafts.map((draft, index) => {
-                  clarification.failedIndex = index;
-                  const base = clarification.followUp
-                    ? (queryContext[index] ?? queryContext[0])
-                    : undefined;
-                  return resolveQuery(
-                    draft,
-                    base,
-                    actor,
-                    currentLedger.members,
-                    timezone,
-                  );
-                }),
-              drafts,
-            );
-            const results = await Promise.all(
-              queries.map(async (q, index) => {
-                clarification.failedIndex = index;
-                return traceSpan(
-                  "mcp.call",
-                  () =>
-                    mcpCall<{ content: string; evidence: any }>(
-                      { actor, groupId: c.groupId, scopes: ["read"] },
-                      "query_ledger",
-                      { groupId: c.groupId, query: q, timezone },
-                    ),
-                  { query: q },
-                  { tool: "query_ledger" },
-                );
-              }),
-            );
-            annotateTrace({
-              matching_count: results.reduce(
-                (n, r) => n + (r.evidence?.matchingCount ?? 0),
-                0,
-              ),
-            });
-            queryContext = queries;
-            clarification = null;
-            answer = traceSpan(
-              "render",
-              () => results.map((r) => r.content).join("\n\n"),
-              results,
-            );
-            evidence = results.map((r) => r.evidence);
-          } catch (error) {
-            if (error instanceof AppError) throw error;
-            if (clarification) clarification.slots = [(error as Error).message];
-            answer =
-              (error as Error).name === "ZodError"
-                ? "Those filters are not valid. Which member, date range, or amount did you mean?"
-                : (error as Error).message;
-          }
-        } else {
-          if (decision.groupId !== c.groupId)
             throw new AppError(
-              403,
-              "This assistant works only in the open group. Open the other group to ask about it.",
+              409,
+              "Review or cancel the pending expense first, or reload this conversation.",
             );
-          const d = await detail(actor, c.groupId);
-          if (decision.action === "create_expense") {
-            if (d.group.archived)
+          if (c.messages.length >= 80)
+            throw new AppError(409, "Start a new conversation to continue.");
+          const ledger = await detail(actor, c.groupId);
+          const actorUser = await UserModel.findById(actor);
+          const timezone = timezoneOrDefault(actorUser?.timezone);
+          const messages = [
+            ...c.messages,
+            { role: "user", content: input.message },
+          ];
+          const currentDraft =
+            c.expenseDraft ??
+            (c.pending?.expense &&
+            (!c.pending.operation || c.pending.operation === "create_expense")
+              ? expenseToIntent(c.pending.expense)
+              : null);
+          const interpret = (model: Planner) => {
+            const system = systemPrompt(
+              ledger,
+              actor,
+              timezone,
+              c.queryContext ?? [],
+              c.clarification ?? null,
+              new Date(),
+              currentDraft,
+            );
+            return plan(
+              model,
+              [
+                { role: "system", content: system },
+                ...messages
+                  .slice(-20)
+                  .map((m: any) => ({ role: m.role, content: m.content })),
+              ],
+              (candidate) => {
+                if (candidate.action !== "query") return;
+                for (const draft of candidate.queries) {
+                  try {
+                    const q = resolveQuery(
+                      draft,
+                      candidate.followUp ? c.queryContext?.[0] : undefined,
+                      actor,
+                      ledger.members,
+                      timezone,
+                    );
+                    queryLedger(ledger, q, timezone);
+                  } catch (error) {
+                    if (
+                      /Grouping is|Use a payer|Only current|Recorded payments support|Specify both|start date must/.test(
+                        (error as Error).message,
+                      )
+                    )
+                      throw error;
+                  }
+                }
+              },
+            );
+          };
+          let decision = quickDecision ?? (await interpret(activePlanner!));
+          let answer = "",
+            pending: any = c.pending ?? null,
+            expenseDraft: any = currentDraft,
+            defaulted: string[] = [],
+            evidence: any = null,
+            queryContext: ReadQuery[] = c.queryContext ?? [],
+            clarification: any = null;
+          if (decision.action === "draft_expense") {
+            if (c.pending && !decision.followUp)
               throw new AppError(
                 409,
-                "Restore this group before adding expenses.",
+                "Cancel the current preview before starting another expense.",
+                "EXPENSE_PREVIEW_PENDING",
               );
-            const expenseForSplit = decision.expense;
-            let allocations;
+            if (decision.followUp && !expenseDraft)
+              throw new AppError(
+                409,
+                "There is no unfinished expense to correct. Start a new expense.",
+              );
+            expenseDraft = mergeExpenseIntent(
+              decision.followUp ? expenseDraft : undefined,
+              decision.draft,
+            );
+            pending = null;
             try {
-              allocations = await traceSpan(
-                "mcp.call",
+              const freshExpenseLedger = await detail(actor, c.groupId);
+              const resolved = traceSpan(
+                "resolution",
                 () =>
-                  mcpCall<{ userId: string; amount: number }[]>(
-                    { actor, groupId: c.groupId, scopes: ["read"] },
-                    "calculate_split",
-                    { groupId: c.groupId, expense: expenseForSplit },
+                  resolveExpenseIntent(
+                    expenseDraft,
+                    freshExpenseLedger,
+                    actor,
+                    timezone,
                   ),
-                expenseForSplit,
-                { tool: "calculate_split" },
+                expenseDraft,
               );
-            } catch {
-              throw new AppError(
-                422,
-                "The proposed shares are invalid. Restate the payer and participants; nothing was saved.",
-              );
+              defaulted = resolved.defaults;
+              expenseDraft.date = resolved.expense.date;
+              expenseDraft.period = null;
+              decision = {
+                action: "create_expense",
+                groupId: c.groupId,
+                expense: resolved.expense,
+              };
+            } catch (error) {
+              decision = {
+                action: "clarify",
+                question:
+                  error instanceof z.ZodError
+                    ? "Those expense details are invalid. Check the amount, date and participants."
+                    : (error as Error).message,
+              };
             }
-            pending = {
-              id: randomUUID(),
-              groupId: decision.groupId,
-              groupName: d.group.name,
-              expense: decision.expense,
-              shares: allocations.map((a) => ({
-                name: d.members.find((m) => m.id === a.userId)?.name,
-                amount: a.amount,
-              })),
-              payer: d.members.find((m) => m.id === decision.expense.paidBy)
-                ?.name,
-              defaults: defaulted,
-              expiresAt: new Date(Date.now() + 10 * 60000).toISOString(),
-            };
-            answer = traceSpan(
-              "render",
-              () => "Review this expense. Nothing has been saved yet.",
-              pending,
-              { default_count: defaulted.length },
-            );
-          } else {
-            if (decision.from && decision.to && decision.from > decision.to)
-              throw new AppError(
-                400,
-                "The start date must precede the end date.",
-              );
-            const expenses = d.expenses.filter(
-              (e) =>
-                !e.reversed &&
-                (!decision.from || e.date >= decision.from) &&
-                (!decision.to || e.date <= decision.to) &&
-                (!decision.search ||
-                  e.description
-                    .toLowerCase()
-                    .includes(decision.search.toLowerCase())),
-            );
-            answer =
-              decision.action === "balances"
-                ? `Current balances in ${d.group.name} (positive: owed to you; negative: you owe):\n` +
-                  Object.entries(d.balances)
-                    .map(
-                      ([uid, n]) =>
-                        `${d.members.find((m) => m.id === uid)?.name}: ${money(n)}`,
-                    )
-                    .join("\n")
-                : decision.action === "summary"
-                  ? `${d.group.name}: ${expenses.length} matching expenses totaling ${money(expenses.reduce((sum, e) => sum + e.amount, 0))}.`
-                  : `${expenses.length} matching expenses in ${d.group.name}:\n` +
-                    expenses
-                      .slice(0, 30)
-                      .map(
-                        (e) =>
-                          `${e.date} · ${e.description} · ${money(e.amount)}`,
-                      )
-                      .join("\n") +
-                    (expenses.length > 30
-                      ? "\nShowing the first 30. Narrow your dates or search."
-                      : "");
           }
-        }
-        annotateTrace({ action: decision.action });
-        const updated = await ConversationModel.findOneAndUpdate(
-          {
-            _id: c._id,
-            actorId: actor,
-            version: input.version,
-            status: c.status,
-          },
-          {
-            $set: {
-              messages: [
-                ...messages,
+          if (decision.action === "clarify") {
+            if (
+              c.pending &&
+              !/^(yes|ok|okay|confirm|save)[.! ]*$/i.test(input.message)
+            )
+              pending = null;
+            const question = decision.question;
+            answer = traceSpan("render", () => question);
+            clarification = c.clarification ?? null;
+          } else if (decision.action === "query") {
+            try {
+              const currentLedger = quickDecision
+                ? ledger
+                : await detail(actor, c.groupId);
+              let drafts = decision.queries;
+              const saved = decision.followUp ? c.clarification : null;
+              if (saved?.drafts) {
+                drafts = saved.drafts.map((old: any, index: number) =>
+                  decision.queries.length === 1
+                    ? index === saved.failedIndex
+                      ? mergeDraft(old, decision.queries[0])
+                      : old
+                    : mergeDraft(
+                        old,
+                        decision.queries[index] ?? emptyReadDraft,
+                      ),
+                );
+              }
+              clarification = {
+                drafts,
+                followUp: saved?.drafts ? saved.followUp : decision.followUp,
+                failedIndex: 0,
+                slots: [],
+              };
+              const queries = traceSpan(
+                "resolution",
+                () =>
+                  drafts.map((draft, index) => {
+                    clarification.failedIndex = index;
+                    const base = clarification.followUp
+                      ? (queryContext[index] ?? queryContext[0])
+                      : undefined;
+                    return resolveQuery(
+                      draft,
+                      base,
+                      actor,
+                      currentLedger.members,
+                      timezone,
+                    );
+                  }),
+                drafts,
+              );
+              const results = await Promise.all(
+                queries.map(async (q, index) => {
+                  clarification.failedIndex = index;
+                  return traceSpan(
+                    "mcp.call",
+                    () =>
+                      mcpCall<{ content: string; evidence: any }>(
+                        { actor, groupId: c.groupId, scopes: ["read"] },
+                        "query_ledger",
+                        {
+                          groupId: c.groupId,
+                          query: q,
+                          timezone,
+                          ...(channel === "whatsapp"
+                            ? { presentation: "whatsapp" }
+                            : {}),
+                        },
+                      ),
+                    { query: q },
+                    { tool: "query_ledger" },
+                  );
+                }),
+              );
+              annotateTrace({
+                matching_count: results.reduce(
+                  (n, r) => n + (r.evidence?.matchingCount ?? 0),
+                  0,
+                ),
+              });
+              queryContext = queries;
+              clarification = null;
+              answer = traceSpan(
+                "render",
+                () => results.map((r) => r.content).join("\n\n"),
+                results,
+              );
+              evidence = results.map((r) => r.evidence);
+            } catch (error) {
+              if (error instanceof AppError) throw error;
+              if (clarification)
+                clarification.slots = [(error as Error).message];
+              answer =
+                (error as Error).name === "ZodError"
+                  ? "Those filters are not valid. Which member, date range, or amount did you mean?"
+                  : (error as Error).message;
+            }
+          } else {
+            if (decision.groupId !== c.groupId)
+              throw new AppError(
+                403,
+                "This assistant works only in the open group. Open the other group to ask about it.",
+              );
+            const d = await detail(actor, c.groupId);
+            if (decision.action === "create_expense") {
+              if (d.group.archived)
+                throw new AppError(
+                  409,
+                  "Restore this group before adding expenses.",
+                );
+              const expenseForSplit = decision.expense;
+              let allocations;
+              try {
+                allocations = await traceSpan(
+                  "mcp.call",
+                  () =>
+                    mcpCall<{ userId: string; amount: number }[]>(
+                      { actor, groupId: c.groupId, scopes: ["read"] },
+                      "calculate_split",
+                      { groupId: c.groupId, expense: expenseForSplit },
+                    ),
+                  expenseForSplit,
+                  { tool: "calculate_split" },
+                );
+              } catch {
+                throw new AppError(
+                  422,
+                  "The proposed shares are invalid. Restate the payer and participants; nothing was saved.",
+                );
+              }
+              pending = {
+                id: randomUUID(),
+                groupId: decision.groupId,
+                groupName: d.group.name,
+                expense: decision.expense,
+                shares: allocations.map((a) => ({
+                  name: d.members.find((m) => m.id === a.userId)?.name,
+                  amount: a.amount,
+                })),
+                payer: d.members.find((m) => m.id === decision.expense.paidBy)
+                  ?.name,
+                defaults: defaulted,
+                expiresAt: new Date(Date.now() + 10 * 60000).toISOString(),
+              };
+              answer = traceSpan(
+                "render",
+                () => "Review this expense. Nothing has been saved yet.",
+                pending,
+                { default_count: defaulted.length },
+              );
+            } else if (
+              channel === "whatsapp" &&
+              decision.action === "expenses"
+            ) {
+              const list = queryLedger(
+                d,
                 {
-                  role: "assistant",
-                  content: answer,
-                  ...(evidence ? { evidence } : {}),
+                  metric: "list",
+                  from: decision.from,
+                  to: decision.to,
+                  search: decision.search,
                 },
-              ],
-              queryContext,
-              expenseDraft,
-              clarification,
-              pending,
-              status: pending ? "pending" : "idle",
-              expiresAt: deadline(),
+                timezone,
+                "whatsapp",
+              );
+              answer = list.content;
+              evidence = [list.evidence];
+            } else {
+              if (decision.from && decision.to && decision.from > decision.to)
+                throw new AppError(
+                  400,
+                  "The start date must precede the end date.",
+                );
+              const expenses = d.expenses.filter(
+                (e) =>
+                  !e.reversed &&
+                  (!decision.from || e.date >= decision.from) &&
+                  (!decision.to || e.date <= decision.to) &&
+                  (!decision.search ||
+                    e.description
+                      .toLowerCase()
+                      .includes(decision.search.toLowerCase())),
+              );
+              answer =
+                decision.action === "balances"
+                  ? `Current balances in ${d.group.name} (positive: owed to you; negative: you owe):\n` +
+                    Object.entries(d.balances)
+                      .map(
+                        ([uid, n]) =>
+                          `${d.members.find((m) => m.id === uid)?.name}: ${money(n)}`,
+                      )
+                      .join("\n")
+                  : decision.action === "summary"
+                    ? `${d.group.name}: ${expenses.length} matching expenses totaling ${money(expenses.reduce((sum, e) => sum + e.amount, 0))}.`
+                    : `${expenses.length} matching expenses in ${d.group.name}:\n` +
+                      expenses
+                        .slice(0, 30)
+                        .map(
+                          (e) =>
+                            `${e.date} · ${e.description} · ${money(e.amount)}`,
+                        )
+                        .join("\n") +
+                      (expenses.length > 30
+                        ? "\nShowing the first 30. Narrow your dates or search."
+                        : "");
+            }
+          }
+          annotateTrace({ action: decision.action });
+          const updated = await ConversationModel.findOneAndUpdate(
+            {
+              _id: c._id,
+              actorId: actor,
+              version: input.version,
+              status: c.status,
             },
-            $inc: { version: 1 },
-          },
-          { new: true },
-        );
-        if (!updated)
-          throw new AppError(
-            409,
-            "Another request changed this conversation. Reload it.",
+            {
+              $set: {
+                messages: [
+                  ...messages,
+                  {
+                    role: "assistant",
+                    content: answer,
+                    ...(evidence ? { evidence } : {}),
+                  },
+                ],
+                queryContext,
+                expenseDraft,
+                clarification,
+                pending,
+                status: pending ? "pending" : "idle",
+                expiresAt: deadline(),
+              },
+              $inc: { version: 1 },
+            },
+            { new: true },
           );
-        recordTraceOutput({ answer, pending });
-        res.json({
-          id: String(updated._id),
-          groupId: updated.groupId,
-          messages: updated.messages,
-          pending: updated.pending,
-          expenseDraft: updated.expenseDraft,
-          status: updated.status,
-          version: updated.version,
-        });
-      },
-      {
-        prompt_version: PROMPT_VERSION,
-        model: groqModel(),
-      },
-      { message: req.body?.message },
-    ),
-  );
-  app.post(base + "/conversations/:id/decision", async (req, res) => {
+          if (!updated)
+            throw new AppError(
+              409,
+              "Another request changed this conversation. Reload it.",
+            );
+          recordTraceOutput({ answer, pending });
+          return {
+            id: String(updated._id),
+            groupId: updated.groupId,
+            messages: updated.messages,
+            pending: updated.pending,
+            expenseDraft: updated.expenseDraft,
+            status: updated.status,
+            version: updated.version,
+          };
+        },
+        {
+          prompt_version: PROMPT_VERSION,
+          model,
+        },
+        { message: (body as { message?: unknown } | undefined)?.message },
+      )
+    ).value;
+  async function decide(actor: string, conversationId: string, body: unknown) {
     const input = z
-        .object({ pendingId: z.uuid(), confirm: z.boolean() })
-        .parse(req.body),
-      actor = res.locals.actor;
-    const c = await owned(actor, String(req.params.id), req.body.groupId);
+      .object({ pendingId: z.uuid(), confirm: z.boolean(), groupId: id })
+      .parse(body);
+    const c = await owned(actor, conversationId, input.groupId);
     if (c.pending?.id !== input.pendingId)
       throw new AppError(409, "This proposal is no longer current.");
     if (c.pending.groupId !== c.groupId)
@@ -740,7 +741,7 @@ export function mountAssistant(app: Express, planner = groqPlanner()) {
         409,
         "This proposal does not belong to this group. Start a new conversation.",
       );
-    if (c.status === "saved") return res.json({ saved: true });
+    if (c.status === "saved") return { saved: true };
     const claimed = await ConversationModel.findOneAndUpdate(
       {
         _id: c._id,
@@ -762,7 +763,7 @@ export function mountAssistant(app: Express, planner = groqPlanner()) {
         409,
         "This proposal is already being processed. Reload the conversation.",
       );
-    if (!input.confirm) return res.json({ cancelled: true });
+    if (!input.confirm) return { cancelled: true };
     let saved = false;
     try {
       if (
@@ -811,7 +812,7 @@ export function mountAssistant(app: Express, planner = groqPlanner()) {
           },
         },
       );
-      res.json({ saved: true });
+      return { saved: true };
     } catch (error) {
       if (!saved)
         await ConversationModel.updateOne(
@@ -820,5 +821,97 @@ export function mountAssistant(app: Express, planner = groqPlanner()) {
         );
       throw error;
     }
+  }
+  return { owned, message, decide };
+}
+
+export function mountAssistant(app: Express, planner = groqPlanner()) {
+  const base = "/api/v1/assistant";
+  app.use(
+    base,
+    rateLimit({
+      windowMs: 60000,
+      limit: 12,
+      standardHeaders: "draft-8",
+      legacyHeaders: false,
+    }),
+  );
+  const voice = planner ? cloudflareVoice() : undefined;
+  app.get(base + "/config", (_req, res) =>
+    res.json({ enabled: !!planner, voiceEnabled: !!voice }),
+  );
+  mountVoice(app, base, voice);
+  const assistant = createAssistant(planner);
+  app.post(base + "/conversations", async (req, res) => {
+    const { groupId } = z.object({ groupId: id }).parse(req.body);
+    await member(res.locals.actor, groupId);
+    const c = await ConversationModel.create({
+      actorId: res.locals.actor,
+      groupId,
+      channel: "web",
+      messages: [],
+      expiresAt: deadline(),
+    });
+    res.status(201).json({
+      id: String(c._id),
+      groupId: c.groupId,
+      messages: [],
+      version: 0,
+      pending: null,
+      status: "idle",
+    });
+  });
+  app.get(base + "/latest", async (req, res) => {
+    const groupId = id.parse(req.query.groupId);
+    await member(res.locals.actor, groupId);
+    const c = await ConversationModel.findOne({
+      actorId: res.locals.actor,
+      groupId,
+      channel: { $ne: "whatsapp" },
+      expiresAt: { $gt: new Date() },
+    }).sort({ createdAt: -1 });
+    res.json(
+      c
+        ? {
+            id: String(c._id),
+            groupId: c.groupId,
+            messages: c.messages,
+            pending: c.pending,
+            expenseDraft: c.expenseDraft,
+            status: c.status,
+            version: c.version,
+          }
+        : null,
+    );
+  });
+  app.get(base + "/conversations/:id", async (req, res) => {
+    const c = await assistant.owned(
+      res.locals.actor,
+      String(req.params.id),
+      req.query.groupId,
+    );
+    res.json({
+      id: String(c._id),
+      groupId: c.groupId,
+      messages: c.messages,
+      pending: c.pending,
+      expenseDraft: c.expenseDraft,
+      status: c.status,
+      version: c.version,
+    });
+  });
+  app.post(base + "/conversations/:id/messages", async (req, res) => {
+    res.json(
+      await assistant.message(
+        res.locals.actor,
+        String(req.params.id),
+        req.body,
+      ),
+    );
+  });
+  app.post(base + "/conversations/:id/decision", async (req, res) => {
+    res.json(
+      await assistant.decide(res.locals.actor, String(req.params.id), req.body),
+    );
   });
 }

@@ -1,4 +1,5 @@
 "use client";
+import { WhatsAppAuth } from "./whatsapp-auth";
 import { AppearanceSelector } from "./appearance";
 import { useEffect, useState } from "react";
 import type { AuthProviders, User } from "@splitzy/contracts";
@@ -208,10 +209,12 @@ export function GooglePasswordConfirmation() {
 export function AccountSettings({
   user,
   googleEnabled,
+  whatsappEnabled,
   returnTo,
 }: {
   user: User;
   googleEnabled: boolean;
+  whatsappEnabled?: boolean;
   returnTo: string;
 }) {
   const [providers, setProviders] = useState<AuthProviders | null>(null),
@@ -246,9 +249,10 @@ export function AccountSettings({
   return (
     <div className="stack-form">
       <AppearanceSelector />
+      {whatsappEnabled && <WhatsAppAuth link />}
       <div className="account-identity">
         <strong>{user.name}</strong>
-        <span>{user.email}</span>
+        {user.email && <span>{user.email}</span>}
       </div>
       {!providers && !error && (
         <p role="status" className="muted">

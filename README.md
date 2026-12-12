@@ -15,6 +15,51 @@ Open **http://localhost:3100** and choose **Explore the demo**. Port 3100 avoids
 
 Synthetic accounts: `kaustubh@splitzy.demo`, `rahul@splitzy.demo`, `amit@splitzy.demo`, `pratik@splitzy.demo`. All use **SplitzyDemo123!**. Use Rahul’s account to demonstrate sending and recording a payment. Demo fixtures are labeled and are not isolated per visitor; public demo isolation belongs to Milestone 4.
 
+## Local WhatsApp demo
+
+Create a key in [Google AI Studio](https://aistudio.google.com/api-keys) for WhatsApp message interpretation. Add it to the private root `.env` and keep your existing Groq settings for the web chatbot.
+
+```dotenv
+GEMINI_API_KEY=your_google_ai_studio_key
+GEMINI_MODEL=gemini-3.5-flash-lite
+```
+
+Use the free tier for synthetic evaluation and a paid project for real WhatsApp conversations containing personal or expense information. See [Google’s API data-use terms](https://aistudio.google.com/docs/terms). Start or restart the local demo to load the configuration.
+
+```sh
+pnpm dev:whatsapp
+```
+
+When the API prints **WhatsApp QR ready**, open the local pairing page at `apps/api/.data/whatsapp-pairing.html`. On the dedicated Splitzy phone, open **WhatsApp → Linked devices → Link a device** and scan the QR. Refresh the page if the code expires. Keep the process running. The paired session is stored under `apps/api/.data/whatsapp-session`; keep the pairing page and session files private.
+
+From a second WhatsApp account, send `hi`, reply `NEW`, and enter your name. Say “I want to make a new group” to open the group name prompt, or use `CREATE Goa Trip` to create it directly. Say “invite a friend” to get a single-use link to forward. The friend sends the prepared message, replies `JOIN`, and provides their name if they are new. Existing web users can first use **Connect WhatsApp** in Account settings.
+
+Send “add 500 for dinner,” review the shares, and tap **Save expense** or **Cancel**. To make a correction, send the new details and use the updated preview. If your WhatsApp client hides buttons, send `PREVIEW TEXT` and reply directly to that preview with `SAVE` or `CANCEL`. Send `MENU` to open the menu, or use `GROUPS` and `GROUP <number>` to choose a group by text.
+
+Open the local web app and choose **Continue with WhatsApp**. Copy the one-time code and send it to the bot from your registered WhatsApp account within five minutes. Return to any tab in the browser where you requested the code to open the same groups and ledger. Only send codes you request yourself. The browser and bot share the demonstration database.
+
+## Host WhatsApp on Render
+
+The bot runs in the same Render web service as the API and uses its MongoDB Atlas database for encrypted pairing and Signal session data. Only one instance holds the WhatsApp connection. During a redeploy, the new API can start serving requests while the outgoing instance still holds the bot connection.
+
+Use the repository root on Render with build command `pnpm install --frozen-lockfile --prod=false`, start command `node --import tsx apps/api/src/server.ts`, and health check `/health/ready`. Point the Vercel project's `API_URL` to the Render service's HTTPS origin. An external uptime check can use the Render service's `/ping` route.
+
+In the Render service's **Environment** tab, add the variables below alongside the existing production `APP_ORIGIN`, `MONGODB_URI`, `JWT_SECRET`, authentication, and web chatbot settings.
+
+```dotenv
+NODE_ENV=production
+DEMO_MODE=false
+SPLITZY_WHATSAPP=true
+WHATSAPP_SESSION_KEY=<64 hex digits>
+WHATSAPP_PAIRING_TOKEN=<different 64 hex digits>
+GEMINI_API_KEY=<server-side Gemini key>
+GEMINI_MODEL=gemini-3.5-flash-lite
+```
+
+Run `openssl rand -hex 32` twice to generate the two secrets. Keep `WHATSAPP_SESSION_KEY` stable across deploys so the bot can read its stored session. `WHATSAPP_PAIRING_TOKEN` is the password used by the operator in the next step.
+
+Open `/ops/whatsapp/pair` on the Render service's HTTPS URL. Use **splitzy** as the username and the pairing token as the password. On the dedicated bot phone, open **WhatsApp → Linked devices → Link a device** and scan the QR. When the page shows **Connected**, send `hi` from a second account. WhatsApp sign-in appears on the Vercel login page once the bot is connected.
+
 ## Use your MongoDB Atlas cluster
 
 The root `.env` is prepared with a generated JWT secret and a blank MONGODB_URI. Add your Atlas-provided URI, including `/splitzy`, and leave DEMO_MODE=false. See [MongoDB setup](docs/MONGODB.md) for credentials, IP access, readiness checks and troubleshooting.

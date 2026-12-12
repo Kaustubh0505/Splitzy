@@ -1,3 +1,4 @@
+import { mountWhatsAppAuth } from "./whatsapp-auth";
 import { mountAssistant, type Planner } from "./assistant";
 import { mountGoogleAuth } from "./google-routes";
 import { createGoogleProvider, type GoogleProvider } from "./google-provider";
@@ -5,6 +6,7 @@ import type { GoogleConfig } from "./google-config";
 import { allowedAppOrigins } from "./origin";
 import express, {
   type Request,
+  type RequestHandler,
   type Response,
   type NextFunction,
 } from "express";
@@ -47,6 +49,8 @@ export function createApp(
   origin = "http://localhost:3100",
   options: {
     demoMode?: boolean;
+    whatsappNumber?: () => string | undefined;
+    whatsappPairing?: RequestHandler;
     assistantPlanner?: Planner;
     allowLoopbackAliases?: boolean;
     google?: GoogleConfig;
@@ -169,8 +173,22 @@ export function createApp(
     res.json({
       demoMode: options.demoMode === true,
       googleAuthEnabled: !!options.google,
+      ...(options.whatsappNumber?.()
+        ? { whatsappNumber: options.whatsappNumber() }
+        : {}),
     }),
   );
+
+  if (options.whatsappNumber)
+    mountWhatsAppAuth(app, {
+      number: options.whatsappNumber,
+      secret,
+      auth,
+      limit: authLimit,
+      issue,
+    });
+  if (options.whatsappPairing)
+    app.get("/ops/whatsapp/pair", options.whatsappPairing);
 
   mountGoogleAuth(app, {
     origin,
@@ -184,6 +202,8 @@ export function createApp(
   });
   app.post("/api/v1/auth/register", authLimit, async (req, res) => {
     const data = registerSchema.parse(req.body);
+    if (data.email.endsWith("@whatsapp.invalid"))
+      throw new AppError(400, "Enter your own email address.");
     if (await UserModel.exists({ email: data.email }))
       throw new AppError(
         409,

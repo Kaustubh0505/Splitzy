@@ -1,4 +1,5 @@
 "use client";
+import { WhatsAppSignIn } from "./whatsapp-sign-in";
 import { AppearanceSelector } from "./appearance";
 import { Assistant } from "./assistant";
 import {
@@ -111,6 +112,8 @@ function Auth({
   mode = "login",
   demoEnabled = false,
   googleEnabled = false,
+  whatsappNumber,
+  joinToken,
   returnTo = "/",
   oauthMessage = "",
   googleConfirmation = false,
@@ -119,6 +122,8 @@ function Auth({
   mode?: "login" | "register";
   demoEnabled?: boolean;
   googleEnabled?: boolean;
+  whatsappNumber?: string;
+  joinToken?: string;
   returnTo?: string;
   oauthMessage?: string;
   googleConfirmation?: boolean;
@@ -220,6 +225,18 @@ function Auth({
               {googleEnabled && (
                 <GoogleSignIn returnTo={returnTo} registering={registering} />
               )}
+              {whatsappNumber && <WhatsAppSignIn onSignedIn={onSignedIn} />}
+              {whatsappNumber &&
+                joinToken &&
+                /^[a-f0-9]{64}$/.test(joinToken) && (
+                  <a
+                    href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent("JOIN " + joinToken)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Join this group in WhatsApp
+                  </a>
+                )}
               <form onSubmit={handleSubmit(submit)} className="stack-form">
                 {registering && (
                   <label>
@@ -381,6 +398,7 @@ export function SplitzyApp({
   const router = useRouter();
   const currentGroup = useRef(groupId);
   currentGroup.current = groupId;
+  const [whatsappNumber, setWhatsAppNumber] = useState<string>();
   const [demoEnabled, setDemoEnabled] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false),
     [oauthMessage, setOauthMessage] = useState("");
@@ -443,11 +461,16 @@ export function SplitzyApp({
   }, [groupId]);
   useEffect(() => {
     let live = true;
-    api<{ demoMode: boolean; googleAuthEnabled?: boolean }>("/config")
+    api<{
+      demoMode: boolean;
+      googleAuthEnabled?: boolean;
+      whatsappNumber?: string;
+    }>("/config")
       .then((config) => {
         if (live) {
           setDemoEnabled(config.demoMode);
           setGoogleEnabled(config.googleAuthEnabled === true);
+          setWhatsAppNumber(config.whatsappNumber);
         }
       })
       .catch(() => {
@@ -630,6 +653,8 @@ export function SplitzyApp({
         mode={authMode}
         demoEnabled={demoEnabled}
         googleEnabled={googleEnabled}
+        whatsappNumber={whatsappNumber}
+        joinToken={joinToken}
         returnTo={authReturnTo}
         oauthMessage={oauthMessage}
         googleConfirmation={googleConfirmation}
@@ -1716,6 +1741,7 @@ export function SplitzyApp({
           <AccountSettings
             user={user}
             googleEnabled={googleEnabled}
+            whatsappEnabled={!!whatsappNumber}
             returnTo={authReturnTo}
           />
         )}
